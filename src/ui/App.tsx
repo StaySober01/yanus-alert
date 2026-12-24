@@ -8,7 +8,8 @@ import { ScreenCapture } from '../capture/ScreenCapture';
 import { AlertAudio } from '../audio/AlertAudio';
 import { loadSettings, saveSettings } from '../settings/storage';
 import { REGION_KEYS, validRegion, type Region, type RegionKey } from '../domain/regions';
-import { Preview, regionNames } from './Preview';
+import { Preview } from './Preview';
+import { regionNames } from './PreviewViewport';
 import { IDLE_YANUS, type YanusStatus } from '../analysis/YanusSession';
 const labels = { yanus: '솔 야누스 : 새벽', rune: '미니맵 룬', buff: '버프 종료' };
 export default function App() {
