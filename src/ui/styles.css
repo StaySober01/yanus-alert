@@ -6,3 +6,18 @@
 .sound-choice { margin-top: 16px; }
 .sound-choice label { display: grid; gap: 8px; }
 .sound-choice select { width: 100%; padding: 10px; border: 1px solid #596070; border-radius: 8px; background: #18202b; color: #f5f5f5; font: inherit; }
+.tabs button { padding-inline: 4px; white-space: nowrap; }
+.tabs .selected.buff { background: #1d423c; color: #96e4cc; }
+.dot.buff, .region.buff span { background: #80dfbf; }
+.region.buff { border-color: #80dfbf; background: #80dfbf15; }
+.region.buff span { top: 100%; margin-top: 2px; }
+.crop.buff { height: 72px; border-color: #426d64; }
+.buff-info { font-size: 12px; color: #96e4cc; font-variant-numeric: tabular-nums; }
+.buff-delay { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-top: 21px; font-size: 11px; color: #a4b0c2; }
+.buff-delay > span { color: #96e4cc; }
+.buff-delay > div, .buff-delay small { grid-column: 1 / -1; }
+.buff-delay > div { display: flex; align-items: center; gap: 8px; }
+.buff-delay input { flex: 1; min-width: 0; padding: 8px; border: 1px solid #354052; border-radius: 5px; background: #101722; color: #dbe2ec; font-size: 13px; }
+.buff-delay button { margin-left: 6px; padding: 8px 16px; }
+.sound-choice label { font-size: 12px; min-width: 0; }
+.sound-choice select { margin-bottom: 6px; min-width: 0; }

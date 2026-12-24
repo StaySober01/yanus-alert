@@ -1,13 +1,16 @@
-import { ALERT_SOUNDS } from '../audio/sounds';
+import { ALERT_SOUNDS, SOUND_NAMES, type AlertKind } from '../audio/sounds';
+import { IDLE_BUFF, type BuffStatus } from '../analysis/BuffSession';
+import { BUFF_MIN_NUMBER } from '../domain/BuffTracker';
+import { MAX_BUFF_ALERT_DELAY_SECONDS, validBuffAlertDelaySeconds } from '../domain/alertTiming';
 import { IDLE_RUNE, type RuneStatus } from '../analysis/RuneSession';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScreenCapture } from '../capture/ScreenCapture';
 import { AlertAudio } from '../audio/AlertAudio';
 import { loadSettings, saveSettings } from '../settings/storage';
-import { validRegion, type Region, type RegionKey } from '../domain/regions';
-import { Preview } from './Preview';
+import { REGION_KEYS, validRegion, type Region, type RegionKey } from '../domain/regions';
+import { Preview, regionNames } from './Preview';
 import { IDLE_YANUS, type YanusStatus } from '../analysis/YanusSession';
-const labels = { yanus: '솔 야누스 : 새벽', rune: '미니맵 룬' };
+const labels = { yanus: '솔 야누스 : 새벽', rune: '미니맵 룬', buff: '버프 종료' };
 export default function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -18,17 +21,18 @@ export default function App() {
   const [message, setMessage] = useState('');
   const [saved, setSaved] = useState(true);
   const [yanus, setYanus] = useState<YanusStatus>(IDLE_YANUS);
-  const displayRegions = useMemo(() => ({ yanus: yanus.region, rune: settings.regions.rune }), [yanus.region, settings.regions.rune]);
+  const [buff, setBuff] = useState<BuffStatus>(IDLE_BUFF);
+  const displayRegions = useMemo(() => ({ ...settings.regions, yanus: yanus.region }), [yanus.region, settings.regions]);
   const capture = useRef(new ScreenCapture());
   const audio = useRef(new AlertAudio());
   const volume = useRef(settings.volume); volume.current = settings.volume;
   const soundSelection = useRef(settings.sounds); soundSelection.current = settings.sounds;
   const alive = useRef(true);
   const report = useCallback((text: string) => setMessage(text), []);
-  const runeAlert = useCallback(() => { void audio.current.play(volume.current, 'rune', soundSelection.current.rune).catch(error => setMessage(error instanceof Error ? error.message : '룬 알림음 재생 실패')); }, []);
-  const alert = useCallback(() => { void audio.current.play(volume.current, 'yanus', soundSelection.current.yanus).catch(error => setMessage(error instanceof Error ? error.message : '알림음 재생에 실패했습니다.')); }, []);
-  useEffect(() => { if (!settings.enabled.rune) audio.current.stop(); }, [settings.enabled.rune]);
-  useEffect(() => { if (!settings.enabled.yanus) audio.current.stop(); }, [settings.enabled.yanus]);
+  const alert = useCallback((kind: AlertKind) => {
+    void audio.current.play(volume.current, kind, soundSelection.current[kind])
+      .catch(error => setMessage(error instanceof Error ? error.message : `${SOUND_NAMES[kind]} 알림음 재생 실패`));
+  }, []);
   useEffect(() => { setSaved(saveSettings(settings)); }, [settings]);
   useEffect(() => { alive.current = true; const c = capture.current; const a = audio.current; return () => { alive.current = false; c.stop(); a.close(); }; }, []);
   useEffect(() => () => { if (imageUrl) URL.revokeObjectURL(imageUrl); }, [imageUrl]);
@@ -43,43 +47,125 @@ export default function App() {
     } finally { if (alive.current) setPending(false); }
   }
   function stop() { capture.current.stop(); audio.current.stop(); setStream(null); }
-  function select(region: Region) { setSettings(s => ({ ...s, regions: { ...s.regions, [active]: region } })); setMessage(''); }
+  function select(region: Region | null) {
+    audio.current.stop(active);
+    setSettings(s => ({ ...s, regions: { ...s.regions, [active]: region } }));
+    setMessage('');
+  }
+  const detectorText = {
+    yanus: `남은 시간 ${yanus.tracking ? yanus.tracking.seconds ?? '—' : yanus.reading?.seconds ?? '—'}초${imageUrl ? ' · 이미지 판독' : ''}`,
+    rune: rune.error ?? ({ idle: '미니맵 지정 및 화면 입력 대기', absent: '룬 미검출', confirming: '룬 상태 연속 확인 중', present: '룬 발견', error: '분석 오류' })[rune.state],
+    buff: settings.regions.buff ? buffText(buff) : '버프 영역을 지정하세요.',
+  };
   return <div className="app">
     <header><a className="brand" href="./"><span className="logo">M</span><span>Maple Alert<small>LOCAL HUNTING COMPANION</small></span></a><span className="privacy"><i /> 브라우저 내부 처리</span></header>
     <main>
-      <div className="intro"><div><span className="eyebrow">WORKSPACE / 03</span><h1>사냥에 집중하는 시간</h1><p>화면을 연결하면 솔 야누스 아이콘과 남은 시간을 읽습니다.</p></div><span className="phase">3단계 · 시간 판독 및 알림 실험</span></div>
-      <div className="notice">솔 야누스는 자동 탐색하고 시간 흐름을 검증합니다. <strong>공유 영상에서 확인하거나 추정한 시간이 {settings.yanusAlertSeconds}초 이하이면 주기당 한 번 알립니다. 정지 이미지 테스트는 소리를 내지 않습니다. 미니맵을 지정하면 보라색 마름모 룬을 연속 확인하여 한 번 알립니다.</strong></div>
+      <div className="intro"><div><span className="eyebrow">WORKSPACE / 03</span><h1>사냥에 집중하는 시간</h1><p>솔 야누스의 남은 시간, 미니맵 룬, 선택한 버프의 종료를 알려줍니다.</p></div><span className="phase">3단계 · 시간 판독 및 알림 실험</span></div>
+      <div className="notice">
+        야누스는 남은 시간이 {settings.yanusAlertSeconds}초 이하일 때, 룬은 3회 연속 감지할 때 알립니다.{' '}
+        <strong>버프는 {BUFF_MIN_NUMBER} 이상을 읽고 숫자가 사라지면 {settings.buffAlertDelaySeconds === 0 ? '즉시' : `${settings.buffAlertDelaySeconds}초 후에`} 한 번 알립니다.</strong> 이미지 테스트는 무음입니다.
+      </div>
       {message && <div className="message" role="status">{message}<button onClick={() => setMessage('')} aria-label="메시지 닫기">×</button></div>}
       <div className="layout"><section className="panel main-panel">
-        <div className="panel-title"><div><h2>01 <span>화면 연결</span></h2><p>{stream ? '공유 중 · 솔 야누스를 자동 탐색합니다.' : imageUrl ? '로컬 이미지 테스트 · 이미지 우상단 ¼에서 아이콘을 찾습니다.' : '게임 창 또는 모니터를 직접 선택합니다.'}</p></div><span className={`status ${stream ? 'live' : ''}`}>{stream ? '● 공유 중' : imageUrl ? '이미지 모드' : '대기 중'}</span></div>
+        <div className="panel-title"><div><h2>01 <span>화면 연결</span></h2><p>{stream ? '공유 중 · 켜진 항목을 감지합니다.' : imageUrl ? '로컬 이미지 테스트 · 자동 알림 없이 판독합니다.' : '게임 창 또는 모니터를 직접 선택합니다.'}</p></div><span className={`status ${stream ? 'live' : ''}`}>{stream ? '● 공유 중' : imageUrl ? '이미지 모드' : '대기 중'}</span></div>
         <div className="toolbar"><button className="primary" disabled={pending || !!stream} onClick={start}>{pending ? '화면 선택 중…' : '화면 공유 시작'}</button><button disabled={!stream && !pending} onClick={stop}>중지</button><label className={`file-button ${pending ? 'disabled' : ''}`}>이미지로 테스트<input type="file" accept="image/png,image/jpeg,image/webp" disabled={pending} onChange={e => {
           const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
           if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) { setMessage('20MB 이하의 PNG, JPEG, WebP 이미지를 선택해 주세요.'); return; }
           stop(); setMessage(''); setImageUrl(URL.createObjectURL(file));
         }} /></label>{imageUrl && <button onClick={() => setImageUrl(null)}>이미지 닫기</button>}</div>
-        <Preview stream={stream} imageUrl={imageUrl} regions={displayRegions} active={active} onSelect={select} onError={report} yanusEnabled={settings.enabled.yanus} yanusAlertSeconds={settings.yanusAlertSeconds} onDetection={setYanus} onAlert={alert} runeEnabled={settings.enabled.rune} onRuneDetection={setRune} onRuneAlert={runeAlert} />
-        <div className="tip">솔 야누스는 공유 화면 우상단 ¼에서 탐색합니다. 미니맵은 직접 지정하며, 게임 UI 배치가 바뀌면 다시 지정해 주세요.</div>
+        <Preview stream={stream} imageUrl={imageUrl} regions={displayRegions} active={active}
+          onSelect={select} onError={report} enabled={settings.enabled} yanusAlertSeconds={settings.yanusAlertSeconds}
+          buffAlertDelaySeconds={settings.buffAlertDelaySeconds}
+          onDetection={setYanus} onRuneDetection={setRune} onBuffDetection={setBuff} onAlert={alert} />
+        <div className="tip">솔 야누스는 화면 우상단 ¼에서 자동 탐색합니다. 미니맵과 버프는 위치가 바뀌면 영역을 다시 지정해 주세요.</div>
       </section><aside>
         <section className="panel"><div className="panel-title"><h2>02 <span>관심 영역</span></h2><span className={saved ? 'save' : 'unsaved'}>{saved ? '자동 저장됨' : '저장 실패'}</span></div>
           {!saved && <p role="alert">브라우저 저장 공간을 사용할 수 없습니다. 새로고침하면 설정이 사라질 수 있습니다.</p>}
-          <p className="muted">솔 야누스는 자동 탐색, 미니맵은 드래그로 지정합니다.</p>
-          <div className="tabs">{(['yanus', 'rune'] as const).map(key => <button aria-pressed={active === key} className={active === key ? `selected ${key}` : ''} onClick={() => setActive(key)} key={key}>{key === 'yanus' ? '솔 야누스' : '미니맵'}</button>)}</div>
+          <p className="muted">미니맵과 버프는 미리보기에서 드래그로 지정합니다.</p>
+          <div className="tabs">{REGION_KEYS.map(key => <button aria-pressed={active === key} className={active === key ? `selected ${key}` : ''} onClick={() => setActive(key)} key={key}>{regionNames[key]}</button>)}</div>
           {active === 'yanus' ? <div className="auto-info"><div className="region-info"><img src={`${import.meta.env.BASE_URL}templates/sol-yanus.png`} alt="솔 야누스 기준 아이콘" /><strong>우상단 ¼ 자동 탐색</strong></div><p role="status">{settings.enabled.yanus ? yanusText(yanus) : '솔 야누스 탐색이 꺼져 있습니다.'}</p><p className="muted">아이콘을 찾은 뒤 노란 숫자를 브라우저 내부 OCR로 판독합니다. 첫 실행에는 모델 준비 시간이 필요합니다.</p>{yanus.reading && <p>프레임 판독: {yanus.reading.seconds}초{yanus.reading.separatorInferred ? ' · 분·초 구분자 추정' : ''}<br /><small className="muted">OCR 원문: {yanus.reading.raw} · 점수 {yanus.reading.confidence}</small></p>}{yanus.score !== undefined && <p className="match-score">아이콘 매칭 {yanus.score.toFixed(3)} · 탐색 {Math.round(yanus.durationMs ?? 0)}ms</p>}<small className="muted">제공 샘플 기반 실험 기능입니다. 점수는 정확도를 보장하지 않습니다.</small></div> : <>
-          <div className="region-info"><span className="dot rune" /><strong>{labels.rune}</strong><span>{settings.regions.rune ? '지정 완료' : '미지정'}</span></div>
-          <p className="muted">룬 아이콘이 나타날 수 있는 미니맵 영역을 선택하세요.</p>
-          <RegionFields key={JSON.stringify(settings.regions.rune)} region={settings.regions.rune} onSave={select} />
-          <button className="subtle" disabled={!settings.regions.rune} onClick={() => setSettings(s => ({ ...s, regions: { ...s.regions, rune: null } }))}>이 영역 초기화</button></>}
+          <div className="region-info"><span className={`dot ${active}`} /><strong>{labels[active]}</strong><span>{settings.regions[active] ? '지정 완료' : '미지정'}</span></div>
+          {active === 'buff' ? <>
+            <p className="muted">버프 아이콘 하나를 선택하세요. 노란 숫자가 가운데 오도록 하고, 숫자 양옆에 여백을 남겨 주세요.</p>
+            <p className="buff-info" role="status">{settings.enabled.buff ? detectorText.buff : '버프 감지가 꺼져 있습니다.'}</p>
+            <small className="muted">{BUFF_MIN_NUMBER} 이상을 한 번 읽으면 알림을 준비합니다. {settings.buffAlertDelaySeconds === 0
+              ? '숫자가 사라지면 바로 알립니다.'
+              : `숫자가 사라진 뒤 ${settings.buffAlertDelaySeconds}초 안에 다시 보이면 알림을 보류합니다.`}</small>
+          </> : <p className="muted">룬 아이콘이 나타날 수 있는 미니맵 영역을 선택하세요.</p>}
+          <RegionFields key={active + JSON.stringify(settings.regions[active])} region={settings.regions[active]} onSave={select} />
+          <button className="subtle" disabled={!settings.regions[active]} onClick={() => select(null)}>이 영역 초기화</button></>}
         </section>
-        <section className="panel"><h2>03 <span>감지 및 알림</span></h2>{(['yanus', 'rune'] as const).map(key => <div className="detector" key={key}><div><strong>{labels[key]}</strong><p>{settings.enabled[key] ? key === 'yanus' ? `남은 시간 ${yanus.tracking ? yanus.tracking.seconds ?? '—' : yanus.reading?.seconds ?? '—'}초${imageUrl ? ' · 이미지 판독' : ''}` : (rune.error ?? ({ idle: '미니맵 지정 및 화면 입력 대기', absent: '룬 미검출', confirming: '룬 상태 연속 확인 중', present: '룬 발견', error: '분석 오류' })[rune.state]) : '사용 안 함'}</p>{key === 'yanus' && yanus.tracking && <small className="muted">주기 {yanus.tracking.cycle} · {yanus.tracking.alerted ? '이번 주기 알림 처리됨' : '알림 대기'}</small>}</div><input type="checkbox" role="switch" aria-label={`${labels[key]} 감지 사용 설정`} checked={settings.enabled[key]} onChange={e => setSettings(s => ({ ...s, enabled: { ...s.enabled, [key]: e.target.checked } }))} /></div>)}
+        <section className="panel"><h2>03 <span>감지 및 알림</span></h2>
+          {REGION_KEYS.map(key => <div className="detector" key={key}>
+            <div>
+              <strong>{labels[key]}</strong>
+              <p>{settings.enabled[key] ? detectorText[key] : '사용 안 함'}</p>
+              {key === 'yanus' && yanus.tracking && <small className="muted">주기 {yanus.tracking.cycle} · {yanus.tracking.alerted ? '이번 주기 알림 처리됨' : '알림 대기'}</small>}
+            </div>
+            <input type="checkbox" role="switch" aria-label={`${labels[key]} 감지 사용 설정`} checked={settings.enabled[key]} onChange={e => {
+              const enabled = e.target.checked;
+              if (!enabled) audio.current.stop(key);
+              setSettings(s => ({ ...s, enabled: { ...s.enabled, [key]: enabled } }));
+            }} />
+          </div>)}
           <label className="volume">야누스 알림 시점 <span>남은 {settings.yanusAlertSeconds}초</span><input aria-label="야누스 알림 시점 (초)" type="range" min="1" max="120" step="1" value={settings.yanusAlertSeconds} onChange={e => setSettings(s => ({ ...s, yanusAlertSeconds: Number(e.target.value) }))} /></label>
           <small className="muted">1~120초 · 변경 즉시 적용됩니다. 이미 알린 주기에는 다시 울리지 않습니다.</small>
+          <BuffDelayField seconds={settings.buffAlertDelaySeconds}
+            onApply={seconds => setSettings(s => ({ ...s, buffAlertDelaySeconds: seconds }))} />
           <label className="volume">알림 음량 <span>{Math.round(settings.volume * 100)}%</span><input type="range" min="0" max="1" step="0.05" value={settings.volume} onChange={e => setSettings(s => ({ ...s, volume: Number(e.target.value) }))} /></label>
-          {(['yanus', 'rune'] as const).map(kind => <div key={kind} className="sound-choice"><label>{kind === 'yanus' ? '야누스 알림음' : '룬 알림음'}<select aria-label={kind === 'yanus' ? '야누스 알림음 선택' : '룬 알림음 선택'} value={settings.sounds[kind]} onChange={e => { const id = e.target.value; audio.current.stop(); setSettings(s => ({ ...s, sounds: { ...s.sounds, [kind]: id } })); }}>{ALERT_SOUNDS.filter(sound => sound.kind === kind).map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}</select></label><button className="sound" onClick={() => { audio.current.stop(); void audio.current.test(settings.volume, kind, settings.sounds[kind]).catch(error => setMessage(error instanceof Error ? error.message : '오디오를 재생하지 못했습니다. 브라우저 음소거 설정을 확인해 주세요.')); }}>♫ {kind === 'yanus' ? '야누스' : '룬'} 알림음 테스트</button></div>)}<small className="muted">룬은 3회 연속 검출 시 알리며, 2초 이상 미검출 후 다시 알릴 수 있습니다. 정지 이미지에서는 소리가 나지 않습니다. 감지를 끄면 해당 분석과 재생 중인 소리를 중단합니다.</small>
+          {REGION_KEYS.map(kind => <div key={kind} className="sound-choice">
+            <label>{SOUND_NAMES[kind]} 알림음
+              <select aria-label={`${SOUND_NAMES[kind]} 알림음 선택`} value={settings.sounds[kind]} onChange={e => {
+                const id = e.target.value;
+                audio.current.stop(kind);
+                setSettings(s => ({ ...s, sounds: { ...s.sounds, [kind]: id } }));
+              }}>{ALERT_SOUNDS.filter(sound => sound.kind === kind).map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}</select>
+            </label>
+            <button className="sound" onClick={() => {
+              audio.current.stop();
+              void audio.current.test(settings.volume, kind, settings.sounds[kind])
+                .catch(error => setMessage(error instanceof Error ? error.message : '오디오를 재생하지 못했습니다. 브라우저 음소거 설정을 확인해 주세요.'));
+            }}>♫ {SOUND_NAMES[kind]} 알림음 테스트</button>
+          </div>)}
+          <small className="muted">룬은 2초 이상 미검출 후, 버프는 다시 {BUFF_MIN_NUMBER} 이상을 읽은 후 다음 알림을 준비합니다. 감지를 끄면 해당 분석과 소리가 중단됩니다.</small>
         </section>
       </aside></div>
       <footer><span>MAPLE ALERT <b> / </b> 로컬 전용 · v0.1.0</span><span>화면 전송 없음 · 게임 입력 제어 없음</span></footer>
     </main>
   </div>;
+}
+function BuffDelayField({ seconds, onApply }: { seconds: number; onApply: (seconds: number) => void }) {
+  const [draft, setDraft] = useState(String(seconds));
+  const value = draft === '' ? NaN : Number(draft);
+  const valid = validBuffAlertDelaySeconds(value);
+  return <form className="buff-delay" onSubmit={e => {
+    e.preventDefault();
+    if (valid) onApply(value);
+  }}>
+    <label htmlFor="buff-delay">버프 알림 대기 시간</label>
+    <span>{seconds === 0 ? '즉시 알림' : `숫자 사라진 후 ${seconds}초`}</span>
+    <div>
+      <input id="buff-delay" type="number" inputMode="decimal" min="0" max={MAX_BUFF_ALERT_DELAY_SECONDS}
+        step="0.1" required value={draft} onChange={e => setDraft(e.target.value)} aria-describedby="buff-delay-help" />
+      <span>초</span>
+      <button type="submit" disabled={!valid || value === seconds}>적용</button>
+    </div>
+    <small className="muted" id="buff-delay-help">0~{MAX_BUFF_ALERT_DELAY_SECONDS}초 · 0.1초 단위로 입력하세요. 0초는 즉시 알립니다.</small>
+  </form>;
+}
+function buffText({ state, error, reading, tracking }: BuffStatus): string {
+  if (state === 'error') return error ?? '버프 판독 오류';
+  if (state === 'idle') return '화면 입력 대기';
+  if (state === 'reading') return '버프 숫자 판독 중…';
+  if (state === 'clipped') return '숫자가 잘릴 수 있어요. 영역을 조금 넓혀 주세요.';
+  if (tracking?.phase === 'missing') return `숫자 사라짐 · ${(Math.ceil(tracking.remainingMs / 100) / 10).toFixed(1)}초 후 알림`;
+  const value = reading
+    ? `판독 ${reading.seconds}${reading.separatorInferred ? '초 (분·초 추정)' : reading.raw.includes(':') ? '초' : ''}`
+    : state === 'visible' ? '숫자 판독 불확실' : '숫자 없음';
+  if (!tracking) return `${value} · 이미지 판독`;
+  if (tracking.phase === 'armed') return `${value} · 알림 준비됨`;
+  if (tracking.phase === 'alerted' && state === 'absent') return `알림 완료 · 다시 ${BUFF_MIN_NUMBER} 이상 대기`;
+  return `${value} · ${BUFF_MIN_NUMBER} 이상 대기`;
 }
 function yanusText(status: YanusStatus): string {
   if (status.tracking?.estimated && status.tracking.seconds !== null) return status.tracking.seconds > 0 ? '마지막 확인 시간 기준 카운트다운 · 재탐색 중' : '추정 시간 만료 · 재탐색 중';

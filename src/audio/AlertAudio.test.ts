@@ -15,6 +15,19 @@ beforeEach(()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)})));
 });
 afterEach(()=>vi.unstubAllGlobals());
+it('plays the buff cue and cancels only that detector when disabled', async () => {
+  const audio = new AlertAudio();
+  await audio.test(.5, 'buff');
+  expect(fetch).toHaveBeenCalledWith(`${import.meta.env.BASE_URL}audio/buff.mp3`);
+  await audio.play(.5, 'yanus');
+  const pending = audio.play(.5, 'buff');
+  audio.stop('buff');
+  await pending;
+  expect(context.created).toHaveLength(2);
+  expect(context.created[0].stop).toHaveBeenCalledOnce();
+  expect(context.created[1].stop).not.toHaveBeenCalled();
+  audio.close();
+});
 it('plays a registered alternative for preview and alerts with separate caching', async () => {
  const sounds = ALERT_SOUNDS as AlertSound[];
  sounds.push({ id: 'yanus-test-alternative', kind: 'yanus', label: 'Alternative', file: 'audio/alternative.mp3' });

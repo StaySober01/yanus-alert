@@ -17,9 +17,9 @@ it('rejects empty, nonfinite and out of frame regions', () => {
   for (const r of [null, {}, { x: 0, y: 0, width: 0, height: 1 }, { x: 0.9, y: 0, width: 0.2, height: 1 }, { x: NaN, y: 0, width: 1, height: 1 }]) expect(validRegion(r)).toBe(false);
 });
 it('recovers malformed and unsupported settings', () => {
-  for (const raw of ['{', 'null', '{"version":2}']) expect(parseSettings(raw).regions).toEqual({ yanus: null, rune: null });
+  for (const raw of ['{', 'null', '{"version":2}']) expect(parseSettings(raw).regions).toEqual({ yanus: null, rune: null, buff: null });
 });
 it('restores valid properties and bounds volume', () => {
   const s = parseSettings(JSON.stringify({ version: 1, regions: { yanus: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 }, rune: { x: -1 } }, enabled: { yanus: false, rune: 'yes' }, volume: 8 }));
-  expect(s.regions.yanus?.x).toBe(0.1); expect(s.regions.rune).toBeNull(); expect(s.enabled).toEqual({ yanus: false, rune: true }); expect(s.volume).toBe(1);
+  expect(s.regions.yanus?.x).toBe(0.1); expect(s.regions.rune).toBeNull(); expect(s.enabled).toEqual({ yanus: false, rune: true, buff: true }); expect(s.volume).toBe(1);
 });

@@ -1,4 +1,5 @@
-export type RegionKey = 'yanus' | 'rune';
+export const REGION_KEYS = ['yanus', 'rune', 'buff'] as const;
+export type RegionKey = typeof REGION_KEYS[number];
 export interface Point { x: number; y: number }
 export interface Region extends Point { width: number; height: number }
 export const clamp = (n: number) => Math.max(0, Math.min(1, n));

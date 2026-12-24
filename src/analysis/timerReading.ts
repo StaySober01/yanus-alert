@@ -17,3 +17,13 @@ export function parseTimer(raw: string, confidence: number, wideLayout = false):
   }
   return { seconds, confidence, raw: text, separatorInferred };
 }
+
+/** A selected buff can also display a plain counter above 59. */
+export function parseBuffNumber(raw: string, confidence: number, wideLayout = false): TimerReading | null {
+  const time = parseTimer(raw, confidence, wideLayout);
+  if (time) return time;
+  const text = raw.trim();
+  if (!Number.isFinite(confidence) || confidence < 55 || !/^\d{2,4}$/.test(text)) return null;
+  if (text.length === 2 && (wideLayout || Number(text) < 60)) return null;
+  return { seconds: Number(text), confidence, raw: text, separatorInferred: false };
+}

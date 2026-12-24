@@ -4,6 +4,7 @@ import type { Pixels } from './yanusLocator';
 
 export interface TimerReader { read(image: Pixels, wideLayout: boolean): Promise<TimerReading | null>; close(): void }
 export class LocalTimerReader implements TimerReader {
+  constructor(private parse = parseTimer) {}
   private worker: Promise<OcrWorker> | null = null;
   private stopped = false;
   private async getWorker() {
@@ -26,7 +27,7 @@ export class LocalTimerReader implements TimerReader {
     if (!context) throw new Error('숫자 판독용 Canvas를 사용할 수 없습니다.');
     context.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0);
     const { data } = await worker.recognize(canvas);
-    return this.stopped ? null : parseTimer(data.text, data.confidence, wideLayout);
+    return this.stopped ? null : this.parse(data.text, data.confidence, wideLayout);
   }
   close() { this.stopped = true; void this.worker?.then(worker => worker.terminate()).catch(() => {}); }
 }

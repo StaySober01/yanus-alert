@@ -1,8 +1,30 @@
 import { expect, it } from 'vitest';
 import { parseSettings } from './storage';
+it('restores the buff delay independently and keeps 2 seconds for older or invalid settings', () => {
+  const restore = (buffAlertDelaySeconds?: unknown) =>
+    parseSettings(JSON.stringify({ version: 1, yanusAlertSeconds: 28, buffAlertDelaySeconds }));
+  for (const seconds of [0, 0.1, 3.5, 120]) {
+    expect(restore(seconds)).toMatchObject({ buffAlertDelaySeconds: seconds, yanusAlertSeconds: 28 });
+  }
+  for (const invalid of [undefined, null, '3', -0.1, 0.01, 120.1]) {
+    expect(restore(invalid)).toMatchObject({ buffAlertDelaySeconds: 2, yanusAlertSeconds: 28 });
+  }
+});
 it('defaults old or removed sound selections independently for each detector', () => {
-  expect(parseSettings(JSON.stringify({ version: 1 })).sounds).toEqual({ yanus: 'yanus', rune: 'rune' });
+  expect(parseSettings(JSON.stringify({ version: 1 })).sounds).toEqual({ yanus: 'yanus', rune: 'rune', buff: 'buff' });
   expect(parseSettings(JSON.stringify({ version: 1, sounds: { yanus: 'removed', rune: 'yanus' }, yanusAlertSeconds: 25 }))).toMatchObject({ sounds: { yanus: 'yanus', rune: 'rune' }, yanusAlertSeconds: 25 });
+});
+it('restores an independent buff area and defaults missing or malformed fields safely', () => {
+  const rune = { x: 0, y: 0, width: 0.1, height: 0.2 };
+  const buff = { x: 0.7, y: 0.01, width: 0.02, height: 0.03 };
+  const old = { version: 1, regions: { rune }, sounds: { yanus: 'yanus-disappearing' } };
+  expect(parseSettings(JSON.stringify(old))).toMatchObject({
+    regions: { rune, buff: null }, enabled: { buff: true }, sounds: { yanus: 'yanus-disappearing', buff: 'buff' },
+  });
+  const saved = { ...old, regions: { rune, buff }, enabled: { buff: false } };
+  expect(parseSettings(JSON.stringify(saved))).toMatchObject(saved);
+  expect(parseSettings(JSON.stringify({ version: 1, regions: { buff: { ...buff, x: 2 } }, sounds: { buff: 'rune' } })))
+    .toMatchObject({ regions: { buff: null }, sounds: { buff: 'buff' } });
 });
 it('restores a custom threshold and migrates old settings without losing preferences', () => {
   expect(parseSettings(JSON.stringify({ version: 1, yanusAlertSeconds: 25 })).yanusAlertSeconds).toBe(25);
