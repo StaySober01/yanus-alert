@@ -21,5 +21,6 @@ it('recovers malformed and unsupported settings', () => {
 });
 it('restores valid properties and bounds volume', () => {
   const s = parseSettings(JSON.stringify({ version: 1, regions: { yanus: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 }, rune: { x: -1 } }, enabled: { yanus: false, rune: 'yes' }, volume: 8 }));
-  expect(s.regions.yanus?.x).toBe(0.1); expect(s.regions.rune).toBeNull(); expect(s.enabled).toEqual({ yanus: false, rune: true, buff: true }); expect(s.volume).toBe(1);
+  expect(s.regions.yanus?.x).toBe(0.1); expect(s.regions.rune).toBeNull(); expect(s.enabled).toEqual({ yanus: false, rune: true, buff: true });
+  expect(s.volumes).toEqual({ yanus: 1, rune: 1, buff: 1 });
 });

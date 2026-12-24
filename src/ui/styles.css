@@ -13,8 +13,13 @@
 .preview-media { position: absolute; inset: 0; transform-origin: top left; pointer-events: none; }
 .zoom-help { margin-top: 10px; color: #9aa6b9; font-size: 11px; line-height: 1.7; word-break: keep-all; }
 .zoom-help span { padding: 0 4px; color: #d8ab6c; }
-.sound-choice { margin-top: 16px; }
-.sound-choice label { display: grid; gap: 8px; }
+.sound-choice { margin-top: 16px; padding-top: 16px; border-top: 1px solid #2b3442; }
+.sound-choice label:not(.volume) { display: grid; gap: 8px; }
+.sound-choice .volume { margin: 7px 0 12px; gap: 8px; }
+.sound-choice .volume span { color: #96e4cc; font-variant-numeric: tabular-nums; }
+.sound-choice .volume input { margin: 0; cursor: pointer; }
+.sound-choice .sound { margin-bottom: 0; }
+.sound-choice:last-of-type { margin-bottom: 12px; }
 .sound-choice select { width: 100%; padding: 10px; border: 1px solid #596070; border-radius: 8px; background: #18202b; color: #f5f5f5; font: inherit; }
 .tabs button { padding-inline: 4px; white-space: nowrap; }
 .tabs .selected.buff { background: #1d423c; color: #96e4cc; }

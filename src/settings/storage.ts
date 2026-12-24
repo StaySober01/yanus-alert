@@ -1,14 +1,14 @@
-import { REGION_KEYS, validRegion, type Region, type RegionKey } from '../domain/regions';
+import { REGION_KEYS, clamp, validRegion, type Region, type RegionKey } from '../domain/regions';
 import {
   DEFAULT_BUFF_ALERT_DELAY_SECONDS, DEFAULT_BUFF_MIN_NUMBER, DEFAULT_YANUS_ALERT_SECONDS,
   validAlertSeconds, validBuffAlertDelaySeconds, validBuffMinNumber,
 } from '../domain/alertTiming';
-import { DEFAULT_SOUNDS, resolveSound, type AlertKind } from '../audio/sounds';
+import { DEFAULT_SOUNDS, DEFAULT_VOLUMES, resolveSound, type AlertKind } from '../audio/sounds';
 export interface Settings {
   version: 1;
   regions: Record<RegionKey, Region | null>;
   enabled: Record<RegionKey, boolean>;
-  volume: number;
+  volumes: Record<AlertKind, number>;
   yanusAlertSeconds: number;
   buffMinNumber: number;
   buffAlertDelaySeconds: number;
@@ -18,7 +18,8 @@ export const defaultSettings = (): Settings => ({
   version: 1,
   regions: { yanus: null, rune: null, buff: null },
   enabled: { yanus: true, rune: true, buff: true },
-  volume: 0.35, yanusAlertSeconds: DEFAULT_YANUS_ALERT_SECONDS,
+  volumes: { ...DEFAULT_VOLUMES },
+  yanusAlertSeconds: DEFAULT_YANUS_ALERT_SECONDS,
   buffMinNumber: DEFAULT_BUFF_MIN_NUMBER,
   buffAlertDelaySeconds: DEFAULT_BUFF_ALERT_DELAY_SECONDS,
   sounds: { ...DEFAULT_SOUNDS },
@@ -34,8 +35,10 @@ export function parseSettings(raw: string | null): Settings {
       if (validRegion(s.regions?.[key])) result.regions[key] = s.regions[key];
       if (typeof s.enabled?.[key] === 'boolean') result.enabled[key] = s.enabled[key];
       result.sounds[key] = resolveSound(key, s.sounds?.[key]).id;
+      // Older v1 settings stored one volume for all alerts, including mute.
+      const volume = Number.isFinite(s.volumes?.[key]) ? s.volumes[key] : s.volume;
+      if (Number.isFinite(volume)) result.volumes[key] = clamp(volume);
     }
-    if (Number.isFinite(s.volume)) result.volume = Math.max(0, Math.min(1, s.volume));
     if (validAlertSeconds(s.yanusAlertSeconds)) result.yanusAlertSeconds = s.yanusAlertSeconds;
     if (validBuffMinNumber(s.buffMinNumber)) result.buffMinNumber = s.buffMinNumber;
     if (validBuffAlertDelaySeconds(s.buffAlertDelaySeconds)) result.buffAlertDelaySeconds = s.buffAlertDelaySeconds;

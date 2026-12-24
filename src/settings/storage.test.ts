@@ -1,5 +1,19 @@
 import { expect, it } from 'vitest';
 import { parseSettings } from './storage';
+it('restores each alert volume independently, including mute', () => {
+  const volumes = { yanus: 0.35, rune: 0, buff: 0.85 };
+  const settings = parseSettings(JSON.stringify({ version: 1, volume: 0.75, volumes }));
+  expect(settings.volumes).toEqual(volumes);
+  expect(parseSettings(JSON.stringify(settings)).volumes).toEqual(volumes);
+});
+it('keeps legacy mute and bounds or defaults individual volumes', () => {
+  const restore = (volumes: unknown, volume?: number) =>
+    parseSettings(JSON.stringify({ version: 1, volumes, volume })).volumes;
+  expect(restore(undefined, 0)).toEqual({ yanus: 0, rune: 0, buff: 0 });
+  expect(restore({ rune: 0.2, buff: null }, 0.6)).toEqual({ yanus: 0.6, rune: 0.2, buff: 0.6 });
+  expect(restore({ yanus: 'loud', rune: 5, buff: -1 })).toEqual({ yanus: 0.35, rune: 1, buff: 0 });
+  expect(restore(null)).toEqual({ yanus: 0.35, rune: 0.35, buff: 0.35 });
+});
 it('restores a custom buff minimum and falls back to 20 without changing the delay', () => {
   const restore = (buffMinNumber?: unknown) =>
     parseSettings(JSON.stringify({ version: 1, buffMinNumber, buffAlertDelaySeconds: 1.3 }));
@@ -38,6 +52,8 @@ it('restores an independent buff area and defaults missing or malformed fields s
 });
 it('restores a custom threshold and migrates old settings without losing preferences', () => {
   expect(parseSettings(JSON.stringify({ version: 1, yanusAlertSeconds: 25 })).yanusAlertSeconds).toBe(25);
-  expect(parseSettings(JSON.stringify({ version: 1, volume: 0.7, enabled: { rune: false } }))).toMatchObject({ volume: 0.7, enabled: { rune: false }, yanusAlertSeconds: 13 });
+  expect(parseSettings(JSON.stringify({ version: 1, volume: 0.7, enabled: { rune: false } }))).toMatchObject({
+    volumes: { yanus: 0.7, rune: 0.7, buff: 0.7 }, enabled: { rune: false }, yanusAlertSeconds: 13,
+  });
   for (const invalid of [0, 121, 1.5, '20', null]) expect(parseSettings(JSON.stringify({ version: 1, yanusAlertSeconds: invalid })).yanusAlertSeconds).toBe(13);
 });

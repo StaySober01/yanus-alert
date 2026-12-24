@@ -25,12 +25,14 @@ export default function App() {
   const displayRegions = useMemo(() => ({ ...settings.regions, yanus: yanus.region }), [yanus.region, settings.regions]);
   const capture = useRef(new ScreenCapture());
   const audio = useRef(new AlertAudio());
-  const volume = useRef(settings.volume); volume.current = settings.volume;
+  useEffect(() => {
+    for (const kind of REGION_KEYS) audio.current.setVolume(kind, settings.volumes[kind]);
+  }, [settings.volumes]);
   const soundSelection = useRef(settings.sounds); soundSelection.current = settings.sounds;
   const alive = useRef(true);
   const report = useCallback((text: string) => setMessage(text), []);
   const alert = useCallback((kind: AlertKind) => {
-    void audio.current.play(volume.current, kind, soundSelection.current[kind])
+    void audio.current.play(kind, soundSelection.current[kind])
       .catch(error => setMessage(error instanceof Error ? error.message : `${SOUND_NAMES[kind]} 알림음 재생 실패`));
   }, []);
   useEffect(() => { setSaved(saveSettings(settings)); }, [settings]);
@@ -115,7 +117,6 @@ export default function App() {
             onApply={minimum => setSettings(s => ({ ...s, buffMinNumber: minimum }))} />
           <BuffSettingField kind="delay" current={settings.buffAlertDelaySeconds}
             onApply={seconds => setSettings(s => ({ ...s, buffAlertDelaySeconds: seconds }))} />
-          <label className="volume">알림 음량 <span>{Math.round(settings.volume * 100)}%</span><input type="range" min="0" max="1" step="0.05" value={settings.volume} onChange={e => setSettings(s => ({ ...s, volume: Number(e.target.value) }))} /></label>
           {REGION_KEYS.map(kind => <div key={kind} className="sound-choice">
             <label>{SOUND_NAMES[kind]} 알림음
               <select aria-label={`${SOUND_NAMES[kind]} 알림음 선택`} value={settings.sounds[kind]} onChange={e => {
@@ -124,9 +125,17 @@ export default function App() {
                 setSettings(s => ({ ...s, sounds: { ...s.sounds, [kind]: id } }));
               }}>{ALERT_SOUNDS.filter(sound => sound.kind === kind).map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}</select>
             </label>
-            <button className="sound" onClick={() => {
-              audio.current.stop();
-              void audio.current.test(settings.volume, kind, settings.sounds[kind])
+            <label className="volume">{SOUND_NAMES[kind]} 알림 음량
+              <span>{settings.volumes[kind] === 0 ? '0% · 음소거' : `${Math.round(settings.volumes[kind] * 100)}%`}</span>
+              <input type="range" aria-label={`${SOUND_NAMES[kind]} 알림 음량`} min="0" max="100" step="5"
+                value={Math.round(settings.volumes[kind] * 100)} onChange={e => {
+                  const volume = e.currentTarget.valueAsNumber / 100;
+                  setSettings(s => ({ ...s, volumes: { ...s.volumes, [kind]: volume } }));
+                }} />
+            </label>
+            <button className="sound" disabled={settings.volumes[kind] === 0} onClick={() => {
+              audio.current.stop(kind);
+              void audio.current.test(kind, settings.sounds[kind])
                 .catch(error => setMessage(error instanceof Error ? error.message : '오디오를 재생하지 못했습니다. 브라우저 음소거 설정을 확인해 주세요.'));
             }}>♫ {SOUND_NAMES[kind]} 알림음 테스트</button>
           </div>)}

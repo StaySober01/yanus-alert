@@ -11,6 +11,7 @@ export const ALERT_SOUNDS: readonly AlertSound[] = [
   { id: 'buff', kind: 'buff', label: '버프 종료 · 두 번 울리는 효과음', file: 'audio/buff.mp3' },
 ];
 export const DEFAULT_SOUNDS: Record<AlertKind, string> = { yanus: 'yanus', rune: 'rune', buff: 'buff' };
+export const DEFAULT_VOLUMES: Record<AlertKind, number> = { yanus: 0.35, rune: 0.35, buff: 0.35 };
 export function resolveSound(kind: AlertKind, id?: string): AlertSound {
   return ALERT_SOUNDS.find(sound => sound.kind === kind && sound.id === id)
     ?? ALERT_SOUNDS.find(sound => sound.id === DEFAULT_SOUNDS[kind])!;
