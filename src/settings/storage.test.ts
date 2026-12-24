@@ -1,5 +1,15 @@
 import { expect, it } from 'vitest';
 import { parseSettings } from './storage';
+it('restores a custom buff minimum and falls back to 20 without changing the delay', () => {
+  const restore = (buffMinNumber?: unknown) =>
+    parseSettings(JSON.stringify({ version: 1, buffMinNumber, buffAlertDelaySeconds: 1.3 }));
+  for (const minimum of [0, 1, 17, 50, 9999]) {
+    expect(restore(minimum)).toMatchObject({ buffMinNumber: minimum, buffAlertDelaySeconds: 1.3 });
+  }
+  for (const invalid of [undefined, null, '15', -1, 0.5, 10000]) {
+    expect(restore(invalid)).toMatchObject({ buffMinNumber: 20, buffAlertDelaySeconds: 1.3 });
+  }
+});
 it('restores the buff delay independently and keeps 2 seconds for older or invalid settings', () => {
   const restore = (buffAlertDelaySeconds?: unknown) =>
     parseSettings(JSON.stringify({ version: 1, yanusAlertSeconds: 28, buffAlertDelaySeconds }));

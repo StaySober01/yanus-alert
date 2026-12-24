@@ -14,13 +14,17 @@ interface Props {
   onError: (message: string) => void;
   enabled: Record<RegionKey, boolean>;
   yanusAlertSeconds: number;
+  buffMinNumber: number;
   buffAlertDelaySeconds: number;
   onDetection: (status: YanusStatus) => void;
   onRuneDetection: (status: RuneStatus) => void;
   onBuffDetection: (status: BuffStatus) => void;
   onAlert: (kind: RegionKey) => void;
 }
-export function Preview({ stream, imageUrl, regions, active, onSelect, onError, enabled, yanusAlertSeconds, buffAlertDelaySeconds, onDetection, onAlert, onRuneDetection, onBuffDetection }: Props) {
+export function Preview({
+  stream, imageUrl, regions, active, onSelect, onError, enabled, yanusAlertSeconds,
+  buffMinNumber, buffAlertDelaySeconds, onDetection, onAlert, onRuneDetection, onBuffDetection,
+}: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const crop = useRef<HTMLCanvasElement>(null);
@@ -31,11 +35,12 @@ export function Preview({ stream, imageUrl, regions, active, onSelect, onError, 
   alertSeconds.current = yanusAlertSeconds;
   useEffect(() => { yanusSession.current?.setAlertSeconds(yanusAlertSeconds); }, [yanusAlertSeconds]);
   const buffSession = useRef<BuffSession | null>(null);
-  const buffDelay = useRef(buffAlertDelaySeconds);
+  const buffSettings = useRef({ buffMinNumber, buffAlertDelaySeconds });
   useEffect(() => {
-    buffDelay.current = buffAlertDelaySeconds;
+    buffSettings.current = { buffMinNumber, buffAlertDelaySeconds };
+    buffSession.current?.setMinNumber(buffMinNumber);
     buffSession.current?.setAlertDelaySeconds(buffAlertDelaySeconds);
-  }, [buffAlertDelaySeconds]);
+  }, [buffMinNumber, buffAlertDelaySeconds]);
   useEffect(() => {
     const source = stream ? video.current : imageUrl ? image.current : null;
     if (!enabled.rune || !regions.rune || !source || !ready) { onRuneDetection(IDLE_RUNE); return; }
@@ -48,7 +53,8 @@ export function Preview({ stream, imageUrl, regions, active, onSelect, onError, 
     if (!enabled.buff || !regions.buff || !source || !ready) { onBuffDetection(IDLE_BUFF); return; }
     const session = new BuffSession(new CanvasFrameSource(source), regions.buff, !!stream, onBuffDetection, () => onAlert('buff'));
     buffSession.current = session;
-    session.setAlertDelaySeconds(buffDelay.current);
+    session.setMinNumber(buffSettings.current.buffMinNumber);
+    session.setAlertDelaySeconds(buffSettings.current.buffAlertDelaySeconds);
     session.start();
     return () => { session.stop(); buffSession.current = null; };
   }, [stream, imageUrl, ready, enabled.buff, regions.buff, onBuffDetection, onAlert]);

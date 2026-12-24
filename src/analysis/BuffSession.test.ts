@@ -37,6 +37,27 @@ it('uses only the selected area, waits two seconds from the first empty frame an
   expect(vi.getTimerCount()).toBe(0);
 });
 
+it('applies the live minimum independently from the disappearance delay', async () => {
+  const { input, alert, session, publish } = setup();
+  session.setMinNumber(21);
+  session.setAlertDelaySeconds(0.5);
+  await vi.advanceTimersByTimeAsync(250);
+  expect(publish.mock.lastCall?.[0].tracking.phase).toBe('waiting');
+  input.image = blank;
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(alert).not.toHaveBeenCalled();
+  session.setMinNumber(20);
+  input.image = visible;
+  await vi.advanceTimersByTimeAsync(250);
+  expect(publish.mock.lastCall?.[0].tracking.phase).toBe('armed');
+  input.image = blank;
+  await vi.advanceTimersByTimeAsync(749);
+  expect(alert).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(alert).toHaveBeenCalledOnce();
+  session.stop();
+});
+
 it('checks the frame at the configured deadline between regular polls', async () => {
   const { input, alert, session, publish } = setup();
   session.setAlertDelaySeconds(0.1);

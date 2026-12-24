@@ -1,5 +1,8 @@
 import { REGION_KEYS, validRegion, type Region, type RegionKey } from '../domain/regions';
-import { DEFAULT_BUFF_ALERT_DELAY_SECONDS, DEFAULT_YANUS_ALERT_SECONDS, validAlertSeconds, validBuffAlertDelaySeconds } from '../domain/alertTiming';
+import {
+  DEFAULT_BUFF_ALERT_DELAY_SECONDS, DEFAULT_BUFF_MIN_NUMBER, DEFAULT_YANUS_ALERT_SECONDS,
+  validAlertSeconds, validBuffAlertDelaySeconds, validBuffMinNumber,
+} from '../domain/alertTiming';
 import { DEFAULT_SOUNDS, resolveSound, type AlertKind } from '../audio/sounds';
 export interface Settings {
   version: 1;
@@ -7,6 +10,7 @@ export interface Settings {
   enabled: Record<RegionKey, boolean>;
   volume: number;
   yanusAlertSeconds: number;
+  buffMinNumber: number;
   buffAlertDelaySeconds: number;
   sounds: Record<AlertKind, string>;
 }
@@ -15,6 +19,7 @@ export const defaultSettings = (): Settings => ({
   regions: { yanus: null, rune: null, buff: null },
   enabled: { yanus: true, rune: true, buff: true },
   volume: 0.35, yanusAlertSeconds: DEFAULT_YANUS_ALERT_SECONDS,
+  buffMinNumber: DEFAULT_BUFF_MIN_NUMBER,
   buffAlertDelaySeconds: DEFAULT_BUFF_ALERT_DELAY_SECONDS,
   sounds: { ...DEFAULT_SOUNDS },
 });
@@ -32,6 +37,7 @@ export function parseSettings(raw: string | null): Settings {
     }
     if (Number.isFinite(s.volume)) result.volume = Math.max(0, Math.min(1, s.volume));
     if (validAlertSeconds(s.yanusAlertSeconds)) result.yanusAlertSeconds = s.yanusAlertSeconds;
+    if (validBuffMinNumber(s.buffMinNumber)) result.buffMinNumber = s.buffMinNumber;
     if (validBuffAlertDelaySeconds(s.buffAlertDelaySeconds)) result.buffAlertDelaySeconds = s.buffAlertDelaySeconds;
   } catch { /* Invalid saved data falls back to safe defaults. */ }
   return result;

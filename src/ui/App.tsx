@@ -1,7 +1,6 @@
 import { ALERT_SOUNDS, SOUND_NAMES, type AlertKind } from '../audio/sounds';
 import { IDLE_BUFF, type BuffStatus } from '../analysis/BuffSession';
-import { BUFF_MIN_NUMBER } from '../domain/BuffTracker';
-import { MAX_BUFF_ALERT_DELAY_SECONDS, validBuffAlertDelaySeconds } from '../domain/alertTiming';
+import { MAX_BUFF_ALERT_DELAY_SECONDS, MAX_BUFF_NUMBER, validBuffAlertDelaySeconds, validBuffMinNumber } from '../domain/alertTiming';
 import { IDLE_RUNE, type RuneStatus } from '../analysis/RuneSession';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScreenCapture } from '../capture/ScreenCapture';
@@ -53,10 +52,11 @@ export default function App() {
     setSettings(s => ({ ...s, regions: { ...s.regions, [active]: region } }));
     setMessage('');
   }
+  const buffCondition = settings.buffMinNumber === 0 ? '어떤 숫자든' : `${settings.buffMinNumber} 이상을`;
   const detectorText = {
     yanus: `남은 시간 ${yanus.tracking ? yanus.tracking.seconds ?? '—' : yanus.reading?.seconds ?? '—'}초${imageUrl ? ' · 이미지 판독' : ''}`,
     rune: rune.error ?? ({ idle: '미니맵 지정 및 화면 입력 대기', absent: '룬 미검출', confirming: '룬 상태 연속 확인 중', present: '룬 발견', error: '분석 오류' })[rune.state],
-    buff: settings.regions.buff ? buffText(buff) : '버프 영역을 지정하세요.',
+    buff: settings.regions.buff ? buffText(buff, settings.buffMinNumber) : '버프 영역을 지정하세요.',
   };
   return <div className="app">
     <header><a className="brand" href="./"><span className="logo">M</span><span>Maple Alert<small>LOCAL HUNTING COMPANION</small></span></a><span className="privacy"><i /> 브라우저 내부 처리</span></header>
@@ -64,7 +64,7 @@ export default function App() {
       <div className="intro"><div><span className="eyebrow">WORKSPACE / 03</span><h1>사냥에 집중하는 시간</h1><p>솔 야누스의 남은 시간, 미니맵 룬, 선택한 버프의 종료를 알려줍니다.</p></div><span className="phase">3단계 · 시간 판독 및 알림 실험</span></div>
       <div className="notice">
         야누스는 남은 시간이 {settings.yanusAlertSeconds}초 이하일 때, 룬은 3회 연속 감지할 때 알립니다.{' '}
-        <strong>버프는 {BUFF_MIN_NUMBER} 이상을 읽고 숫자가 사라지면 {settings.buffAlertDelaySeconds === 0 ? '즉시' : `${settings.buffAlertDelaySeconds}초 후에`} 한 번 알립니다.</strong> 이미지 테스트는 무음입니다.
+        <strong>버프는 {buffCondition} 한 번 읽고 숫자가 사라지면 {settings.buffAlertDelaySeconds === 0 ? '즉시' : `${settings.buffAlertDelaySeconds}초 후에`} 한 번 알립니다.</strong> 이미지 테스트는 무음입니다.
       </div>
       {message && <div className="message" role="status">{message}<button onClick={() => setMessage('')} aria-label="메시지 닫기">×</button></div>}
       <div className="layout"><section className="panel main-panel">
@@ -76,7 +76,7 @@ export default function App() {
         }} /></label>{imageUrl && <button onClick={() => setImageUrl(null)}>이미지 닫기</button>}</div>
         <Preview stream={stream} imageUrl={imageUrl} regions={displayRegions} active={active}
           onSelect={select} onError={report} enabled={settings.enabled} yanusAlertSeconds={settings.yanusAlertSeconds}
-          buffAlertDelaySeconds={settings.buffAlertDelaySeconds}
+          buffMinNumber={settings.buffMinNumber} buffAlertDelaySeconds={settings.buffAlertDelaySeconds}
           onDetection={setYanus} onRuneDetection={setRune} onBuffDetection={setBuff} onAlert={alert} />
         <div className="tip">솔 야누스는 화면 우상단 ¼에서 자동 탐색합니다. 미니맵과 버프는 위치가 바뀌면 영역을 다시 지정해 주세요.</div>
       </section><aside>
@@ -89,7 +89,7 @@ export default function App() {
           {active === 'buff' ? <>
             <p className="muted">버프 아이콘 하나를 선택하세요. 노란 숫자가 가운데 오도록 하고, 숫자 양옆에 여백을 남겨 주세요.</p>
             <p className="buff-info" role="status">{settings.enabled.buff ? detectorText.buff : '버프 감지가 꺼져 있습니다.'}</p>
-            <small className="muted">{BUFF_MIN_NUMBER} 이상을 한 번 읽으면 알림을 준비합니다. {settings.buffAlertDelaySeconds === 0
+            <small className="muted">{buffCondition} 한 번 읽으면 알림을 준비합니다. {settings.buffAlertDelaySeconds === 0
               ? '숫자가 사라지면 바로 알립니다.'
               : `숫자가 사라진 뒤 ${settings.buffAlertDelaySeconds}초 안에 다시 보이면 알림을 보류합니다.`}</small>
           </> : <p className="muted">룬 아이콘이 나타날 수 있는 미니맵 영역을 선택하세요.</p>}
@@ -111,7 +111,9 @@ export default function App() {
           </div>)}
           <label className="volume">야누스 알림 시점 <span>남은 {settings.yanusAlertSeconds}초</span><input aria-label="야누스 알림 시점 (초)" type="range" min="1" max="120" step="1" value={settings.yanusAlertSeconds} onChange={e => setSettings(s => ({ ...s, yanusAlertSeconds: Number(e.target.value) }))} /></label>
           <small className="muted">1~120초 · 변경 즉시 적용됩니다. 이미 알린 주기에는 다시 울리지 않습니다.</small>
-          <BuffDelayField seconds={settings.buffAlertDelaySeconds}
+          <BuffSettingField kind="minimum" current={settings.buffMinNumber}
+            onApply={minimum => setSettings(s => ({ ...s, buffMinNumber: minimum }))} />
+          <BuffSettingField kind="delay" current={settings.buffAlertDelaySeconds}
             onApply={seconds => setSettings(s => ({ ...s, buffAlertDelaySeconds: seconds }))} />
           <label className="volume">알림 음량 <span>{Math.round(settings.volume * 100)}%</span><input type="range" min="0" max="1" step="0.05" value={settings.volume} onChange={e => setSettings(s => ({ ...s, volume: Number(e.target.value) }))} /></label>
           {REGION_KEYS.map(kind => <div key={kind} className="sound-choice">
@@ -128,33 +130,45 @@ export default function App() {
                 .catch(error => setMessage(error instanceof Error ? error.message : '오디오를 재생하지 못했습니다. 브라우저 음소거 설정을 확인해 주세요.'));
             }}>♫ {SOUND_NAMES[kind]} 알림음 테스트</button>
           </div>)}
-          <small className="muted">룬은 2초 이상 미검출 후, 버프는 다시 {BUFF_MIN_NUMBER} 이상을 읽은 후 다음 알림을 준비합니다. 감지를 끄면 해당 분석과 소리가 중단됩니다.</small>
+          <small className="muted">룬은 2초 이상 미검출 후, 버프는 {buffCondition} 다시 읽은 후 다음 알림을 준비합니다. 감지를 끄면 해당 분석과 소리가 중단됩니다.</small>
         </section>
       </aside></div>
       <footer><span>MAPLE ALERT <b> / </b> 로컬 전용 · v0.1.0</span><span>화면 전송 없음 · 게임 입력 제어 없음</span></footer>
     </main>
   </div>;
 }
-function BuffDelayField({ seconds, onApply }: { seconds: number; onApply: (seconds: number) => void }) {
-  const [draft, setDraft] = useState(String(seconds));
+function BuffSettingField({ kind, current, onApply }: {
+  kind: 'minimum' | 'delay';
+  current: number;
+  onApply: (value: number) => void;
+}) {
+  const minimum = kind === 'minimum';
+  const id = `buff-${kind}`;
+  const [draft, setDraft] = useState(String(current));
   const value = draft === '' ? NaN : Number(draft);
-  const valid = validBuffAlertDelaySeconds(value);
-  return <form className="buff-delay" onSubmit={e => {
+  const valid = minimum ? validBuffMinNumber(value) : validBuffAlertDelaySeconds(value);
+  const label = minimum ? '버프 알림 기준 숫자' : '버프 알림 대기 시간';
+  return <form className="buff-setting" aria-label={label} onSubmit={e => {
     e.preventDefault();
     if (valid) onApply(value);
   }}>
-    <label htmlFor="buff-delay">버프 알림 대기 시간</label>
-    <span>{seconds === 0 ? '즉시 알림' : `숫자 사라진 후 ${seconds}초`}</span>
+    <label htmlFor={id}>{label}</label>
+    <span>{minimum
+      ? current === 0 ? '모든 숫자' : `${current} 이상`
+      : current === 0 ? '즉시 알림' : `숫자 사라진 후 ${current}초`}</span>
     <div>
-      <input id="buff-delay" type="number" inputMode="decimal" min="0" max={MAX_BUFF_ALERT_DELAY_SECONDS}
-        step="0.1" required value={draft} onChange={e => setDraft(e.target.value)} aria-describedby="buff-delay-help" />
-      <span>초</span>
-      <button type="submit" disabled={!valid || value === seconds}>적용</button>
+      <input id={id} type="number" inputMode={minimum ? 'numeric' : 'decimal'} min="0"
+        max={minimum ? MAX_BUFF_NUMBER : MAX_BUFF_ALERT_DELAY_SECONDS} step={minimum ? 1 : 0.1}
+        required value={draft} onChange={e => setDraft(e.target.value)} aria-describedby={`${id}-help`} />
+      <span>{minimum ? '이상' : '초'}</span>
+      <button type="submit" disabled={!valid || value === current}>적용</button>
     </div>
-    <small className="muted" id="buff-delay-help">0~{MAX_BUFF_ALERT_DELAY_SECONDS}초 · 0.1초 단위로 입력하세요. 0초는 즉시 알립니다.</small>
+    <small className="muted" id={`${id}-help`}>{minimum
+      ? `0~${MAX_BUFF_NUMBER} 사이의 정수를 입력하세요. 0으로 설정하면 어떤 숫자든 한 번 읽는 즉시 알림을 준비합니다.`
+      : `0~${MAX_BUFF_ALERT_DELAY_SECONDS}초 · 0.1초 단위로 입력하세요. 0초는 즉시 알립니다.`}</small>
   </form>;
 }
-function buffText({ state, error, reading, tracking }: BuffStatus): string {
+function buffText({ state, error, reading, tracking }: BuffStatus, minimum: number): string {
   if (state === 'error') return error ?? '버프 판독 오류';
   if (state === 'idle') return '화면 입력 대기';
   if (state === 'reading') return '버프 숫자 판독 중…';
@@ -165,8 +179,9 @@ function buffText({ state, error, reading, tracking }: BuffStatus): string {
     : state === 'visible' ? '숫자 판독 불확실' : '숫자 없음';
   if (!tracking) return `${value} · 이미지 판독`;
   if (tracking.phase === 'armed') return `${value} · 알림 준비됨`;
-  if (tracking.phase === 'alerted' && state === 'absent') return `알림 완료 · 다시 ${BUFF_MIN_NUMBER} 이상 대기`;
-  return `${value} · ${BUFF_MIN_NUMBER} 이상 대기`;
+  const waiting = minimum === 0 ? '숫자 감지 대기' : `${minimum} 이상 대기`;
+  if (tracking.phase === 'alerted' && state === 'absent') return `알림 완료 · 다시 ${waiting}`;
+  return `${value} · ${waiting}`;
 }
 function yanusText(status: YanusStatus): string {
   if (status.tracking?.estimated && status.tracking.seconds !== null) return status.tracking.seconds > 0 ? '마지막 확인 시간 기준 카운트다운 · 재탐색 중' : '추정 시간 만료 · 재탐색 중';

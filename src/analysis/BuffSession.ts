@@ -28,6 +28,10 @@ export class BuffSession {
     private reader: TimerReader = new LocalTimerReader(parseBuffNumber),
   ) {}
 
+  setMinNumber(value: number) {
+    this.tracker.setMinNumber(value);
+  }
+
   setAlertDelaySeconds(seconds: number) {
     this.tracker.setAlertDelaySeconds(seconds);
   }

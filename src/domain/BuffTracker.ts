@@ -1,6 +1,4 @@
-import { DEFAULT_BUFF_ALERT_DELAY_SECONDS, validBuffAlertDelaySeconds } from './alertTiming';
-
-export const BUFF_MIN_NUMBER = 20;
+import { DEFAULT_BUFF_ALERT_DELAY_SECONDS, DEFAULT_BUFF_MIN_NUMBER, validBuffAlertDelaySeconds, validBuffMinNumber } from './alertTiming';
 
 export type BuffPhase = 'waiting' | 'armed' | 'missing' | 'alerted';
 export interface BuffTracking {
@@ -14,7 +12,20 @@ export class BuffTracker {
   private phase: BuffPhase = 'waiting';
   private missingSince: number | null = null;
   private lastAt = -Infinity;
+  private minNumber = DEFAULT_BUFF_MIN_NUMBER;
+  private peak: number | null = null;
   private delayMs = DEFAULT_BUFF_ALERT_DELAY_SECONDS * 1000;
+
+  setMinNumber(value: number) {
+    if (!validBuffMinNumber(value)) return;
+    this.minNumber = value;
+    // Preserve an armed countdown only if this cycle also met the new threshold.
+    if (this.peak !== null && this.peak < value) {
+      this.peak = null;
+      this.missingSince = null;
+      this.phase = 'waiting';
+    }
+  }
 
   setAlertDelaySeconds(seconds: number) {
     // Keep the original disappearance time and the once-per-cycle alert state.
@@ -27,13 +38,16 @@ export class BuffTracker {
       this.lastAt = at;
       if (value !== null) {
         this.missingSince = null;
-        if (this.phase === 'alerted') this.phase = 'waiting';
-        if (this.phase === 'missing' || (typeof value === 'number' && value >= BUFF_MIN_NUMBER)) this.phase = 'armed';
+        if (typeof value === 'number' && value >= this.minNumber) {
+          this.peak = Math.max(this.peak ?? value, value);
+        }
+        this.phase = this.peak === null ? 'waiting' : 'armed';
       } else if (this.phase === 'armed' || this.phase === 'missing') {
         this.missingSince ??= at;
         this.phase = 'missing';
         if (at - this.missingSince >= this.delayMs) {
           this.phase = 'alerted';
+          this.peak = null;
           this.missingSince = null;
           alert = true;
         }
