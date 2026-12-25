@@ -57,7 +57,7 @@ export default function App() {
   const buffCondition = settings.buffMinNumber === 0 ? '어떤 숫자든' : `${settings.buffMinNumber} 이상을`;
   const detectorText = {
     yanus: `남은 시간 ${yanus.tracking ? yanus.tracking.seconds ?? '—' : yanus.reading?.seconds ?? '—'}초${imageUrl ? ' · 이미지 판독' : ''}`,
-    rune: rune.error ?? ({ idle: '미니맵 지정 및 화면 입력 대기', absent: '룬 미검출', confirming: '룬 상태 연속 확인 중', present: '룬 발견', error: '분석 오류' })[rune.state],
+    rune: rune.error ?? ({ idle: '미니맵 지정 및 화면 입력 대기', absent: '룬 미검출', confirming: '룬 상태 연속 확인 중', present: '룬 발견', occluded: '캐릭터가 룬 위치를 가리는 중', error: '분석 오류' })[rune.state],
     buff: settings.regions.buff ? buffText(buff, settings.buffMinNumber) : '버프 영역을 지정하세요.',
   };
   return <div className="app">
@@ -139,7 +139,7 @@ export default function App() {
                 .catch(error => setMessage(error instanceof Error ? error.message : '오디오를 재생하지 못했습니다. 브라우저 음소거 설정을 확인해 주세요.'));
             }}>♫ {SOUND_NAMES[kind]} 알림음 테스트</button>
           </div>)}
-          <small className="muted">룬은 2초 이상 미검출 후, 버프는 {buffCondition} 다시 읽은 후 다음 알림을 준비합니다. 감지를 끄면 해당 분석과 소리가 중단됩니다.</small>
+          <small className="muted">룬은 가림 없이 2초 이상 미검출되면 다음 알림을 준비합니다. 버프는 {buffCondition} 다시 읽으면 준비합니다. 감지를 끄면 해당 분석과 소리가 중단됩니다.</small>
         </section>
       </aside></div>
       <footer><span>MAPLE ALERT <b> / </b> 로컬 전용 · v0.1.0</span><span>화면 전송 없음 · 게임 입력 제어 없음</span></footer>

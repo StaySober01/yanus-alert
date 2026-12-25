@@ -1,11 +1,19 @@
+import type { Point } from '../domain/regions';
+import { components } from './runeComponents';
+import { findOccludedRune } from './runeOcclusion';
 import type { Pixels } from './yanusLocator';
 
-export interface RuneMatch { x: number; y: number; width: number; height: number; score: number }
-export interface RuneDetector { detect(image: Pixels): RuneMatch | null }
+export interface RuneMatch { x: number; y: number; width: number; height: number; score: number; partial?: true }
+export interface RuneDetector {
+  detect(image: Pixels, tracked?: Point): RuneMatch | 'occluded' | null;
+}
 /** Purple connected components matched against a normalized filled-diamond mask.
  * Thresholds calibrated on sample screenshots, not a measured accuracy claim. */
 export class PurpleDiamondDetector implements RuneDetector {
-  detect({ width, height, data }: Pixels): RuneMatch | null {
+  detect(image: Pixels): RuneMatch | null;
+  detect(image: Pixels, tracked?: Point): RuneMatch | 'occluded' | null;
+  detect(image: Pixels, tracked?: Point): RuneMatch | 'occluded' | null {
+    const { width, height, data } = image;
     const mask = new Uint8Array(width * height);
     for (let i = 0; i < mask.length; i++) {
       const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
@@ -14,27 +22,14 @@ export class PurpleDiamondDetector implements RuneDetector {
     }
     // A diagonal contact with purple terrain can merge the rune into a larger shape.
     // Keep the original match when available and reuse the color mask on a miss.
-    return this.findMatch(mask, width, height, 8) ?? this.findMatch(mask, width, height, 4);
+    return this.findMatch(mask, width, height, 8)
+      ?? this.findMatch(mask, width, height, 4)
+      ?? findOccludedRune(image, tracked);
   }
 
   private findMatch(mask: Uint8Array, width: number, height: number, connectivity: 8 | 4): RuneMatch | null {
-    const visited = new Uint8Array(mask.length);
     let best: RuneMatch | null = null;
-    for (let i = mask.indexOf(1); i >= 0; i = mask.indexOf(1, i + 1)) {
-      if (visited[i]) continue;
-      const queue = [i]; visited[i] = 1;
-      let left = width, right = 0, top = height, bottom = 0;
-      for (let n = 0; n < queue.length; n++) {
-        const p = queue[n], x = p % width, y = Math.floor(p / width);
-        left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          if (connectivity === 4 && dx !== 0 && dy !== 0) continue;
-          const nx = x + dx, ny = y + dy, next = ny * width + nx;
-          if (nx < 0 || ny < 0 || nx >= width || ny >= height || visited[next] || !mask[next]) continue;
-          visited[next] = 1; queue.push(next);
-        }
-      }
-      const w = right - left + 1, h = bottom - top + 1;
+    for (const { left, top, w, h, queue } of components(mask, width, height, connectivity)) {
       if (w < 5 || h < 5 || w > 32 || h > 32 || w / h < 0.6 || w / h > 1.67) continue;
       let intersection = 0, union = 0;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
