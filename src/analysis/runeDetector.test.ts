@@ -21,6 +21,26 @@ it('finds the supplied rune among player markers', () => {
   for (let y = 39; y < 50; y++) for (let x = 91; x < 102; x++) image.data.fill(0, (y * image.width + x) * 4, (y * image.width + x) * 4 + 4);
   expect(detector.detect(image)).toBeNull();
 });
+it('separates a rune touching purple terrain diagonally and rejects the terrain alone', () => {
+  const image = PNG.sync.read(readFileSync('samples/fixtures/rune-diagonal-background.png'));
+  expect(detector.detect(image)).toMatchObject({ x: 49, y: 45, width: 7, height: 7, score: 1 });
+
+  // Clear only the diamond, preserving the diagonal contact pixel at (53, 52).
+  for (let y = 45; y <= 51; y++) for (let x = 49; x <= 55; x++) {
+    if (Math.abs(x - 52) + Math.abs(y - 48) > 3) continue;
+    const offset = (y * image.width + x) * 4;
+    image.data.fill(0, offset, offset + 4);
+  }
+  expect(detector.detect(image)).toBeNull();
+});
+it('keeps an 8-connected match even when a 4-connected search would find a better one', () => {
+  const image = PNG.sync.read(readFileSync('samples/fixtures/rune-diagonal-background.png'));
+  // Add a second diamond with its top tip missing, visible on the first pass.
+  for (let y = 10; y <= 15; y++) for (let x = 9; x <= 15; x++) {
+    if (Math.abs(x - 12) + Math.abs(y - 12) <= 3) image.data.set([221, 102, 255, 255], (y * image.width + x) * 4);
+  }
+  expect(detector.detect(image)).toMatchObject({ x: 9, y: 9, width: 7, height: 7 });
+});
 it('rejects solid purple squares and accepts a scaled diamond', () => {
   const image = { width: 30, height: 30, data: new Uint8ClampedArray(3600) };
   for (let y = 8; y <= 20; y++) for (let x = 8; x <= 20; x++) image.data.set([180, 60, 200, 255], (y * 30 + x) * 4);

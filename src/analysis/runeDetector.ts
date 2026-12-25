@@ -3,7 +3,7 @@ import type { Pixels } from './yanusLocator';
 export interface RuneMatch { x: number; y: number; width: number; height: number; score: number }
 export interface RuneDetector { detect(image: Pixels): RuneMatch | null }
 /** Purple connected components matched against a normalized filled-diamond mask.
- * Thresholds calibrated on the supplied screenshot, not a measured accuracy claim. */
+ * Thresholds calibrated on sample screenshots, not a measured accuracy claim. */
 export class PurpleDiamondDetector implements RuneDetector {
   detect({ width, height, data }: Pixels): RuneMatch | null {
     const mask = new Uint8Array(width * height);
@@ -12,16 +12,23 @@ export class PurpleDiamondDetector implements RuneDetector {
       // Rune purple has more blue than red; pink/red player dots do not.
       mask[i] = +(r > 90 && b > 90 && r - g > 25 && b - g > 15 && b - r > 8);
     }
+    // A diagonal contact with purple terrain can merge the rune into a larger shape.
+    // Keep the original match when available and reuse the color mask on a miss.
+    return this.findMatch(mask, width, height, 8) ?? this.findMatch(mask, width, height, 4);
+  }
+
+  private findMatch(mask: Uint8Array, width: number, height: number, connectivity: 8 | 4): RuneMatch | null {
     const visited = new Uint8Array(mask.length);
     let best: RuneMatch | null = null;
-    for (let i = 0; i < mask.length; i++) {
-      if (!mask[i] || visited[i]) continue;
+    for (let i = mask.indexOf(1); i >= 0; i = mask.indexOf(1, i + 1)) {
+      if (visited[i]) continue;
       const queue = [i]; visited[i] = 1;
       let left = width, right = 0, top = height, bottom = 0;
       for (let n = 0; n < queue.length; n++) {
         const p = queue[n], x = p % width, y = Math.floor(p / width);
         left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (connectivity === 4 && dx !== 0 && dy !== 0) continue;
           const nx = x + dx, ny = y + dy, next = ny * width + nx;
           if (nx < 0 || ny < 0 || nx >= width || ny >= height || visited[next] || !mask[next]) continue;
           visited[next] = 1; queue.push(next);
