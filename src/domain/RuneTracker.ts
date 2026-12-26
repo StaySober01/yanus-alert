@@ -1,42 +1,61 @@
 import type { Point } from './regions';
 
+// One native rune width. Small localization changes must not start a new cycle.
+const NEW_RUNE_DISTANCE = 7;
+interface Streak { count: number; since: number }
+
 export class RuneTracker {
   private present = false;
-  private count = 0;
-  private since = 0;
-  private previous: boolean | null = null;
   private lastTime = -Infinity;
   private center?: Point;
+  private candidate?: Streak & { center?: Point };
+  private missing?: Streak;
 
-  get trackedCenter() { return this.present ? this.center : undefined; }
+  get trackedCenter() { return this.center; }
 
   update(found: boolean | 'occluded', now: number, center?: Point) {
-    // Count actual observations, not timer punctuality: background scheduling
-    // can delay both appearance and absence samples. Never infer either from time alone.
-    if (!Number.isFinite(now) || now <= this.lastTime) return { present: this.present, confirming: this.previous !== null && this.previous !== this.present, alert: false };
+    if (!Number.isFinite(now) || now <= this.lastTime) return this.status(false);
     this.lastTime = now;
     if (found === 'occluded') {
-      // The last confirmed position is hidden. Break any absence streak without
-      // clearing the alert latch, even if the player stands still for a long time.
-      this.previous = null;
-      this.count = 0;
-      return { present: this.present, confirming: false, alert: false };
+      this.missing = undefined;
+      this.candidate = undefined;
+      return this.status(false);
     }
-    // Anchor the entire streak to its first center so small shifts cannot accumulate.
-    const moved = center && this.center && (Math.abs(center.x - this.center.x) > 1 || Math.abs(center.y - this.center.y) > 1);
-    if (found !== this.previous || (found && !this.present && moved)) {
-      this.count = 0;
-      this.since = now;
-      if (!this.present) this.center = center;
+    if (!found) {
+      this.candidate = undefined;
+      if (this.present) {
+        this.missing ??= { since: now, count: 0 };
+        this.missing.count++;
+        if (this.missing.count >= 5 && now - this.missing.since >= 2000) {
+          this.present = false;
+          this.center = undefined;
+          this.missing = undefined;
+        }
+      }
+      return this.status(false);
     }
-    this.previous = found;
-    this.count++;
-    let alert = false;
-    if (found && !this.present && this.count >= 3 && now - this.since >= 800) { this.present = true; alert = true; }
-    if (!found && this.present && this.count >= 5 && now - this.since >= 2000) {
-      this.present = false;
-      this.center = undefined;
+
+    // Keep the old confirmed center during occlusion and while verifying a replacement.
+    this.missing = undefined;
+    const distant = center && this.center && Math.hypot(center.x - this.center.x, center.y - this.center.y) >= NEW_RUNE_DISTANCE;
+    if (this.present && !distant) {
+      this.candidate = undefined;
+      return this.status(false);
     }
-    return { present: this.present, confirming: found !== this.present, alert };
+
+    const anchor = this.candidate?.center;
+    if (!this.candidate || (anchor && center && (Math.abs(center.x - anchor.x) > 1 || Math.abs(center.y - anchor.y) > 1))) {
+      this.candidate = { center, since: now, count: 0 };
+    }
+    this.candidate.count++;
+    if (this.candidate.count < 3 || now - this.candidate.since < 800) return this.status(false);
+    this.present = true;
+    this.center = this.candidate.center;
+    this.candidate = undefined;
+    return this.status(true);
+  }
+
+  private status(alert: boolean) {
+    return { present: this.present, confirming: !!(this.candidate || this.missing), alert };
   }
 }

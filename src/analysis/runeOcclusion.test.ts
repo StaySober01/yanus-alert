@@ -131,7 +131,7 @@ it('runs the third pass only after both normal passes miss', () => {
 function live(first: Frame) {
   vi.useFakeTimers();
   let image = first;
-  const alert = vi.fn(), publish = vi.fn();
+  const alert = vi.fn(async () => ({ state: 'muted' as const })), publish = vi.fn();
   const session = new RuneSession(
     { read: () => ({ image: image as ImageData, timestampMs: Date.now() }) },
     { x: 0, y: 0, width: 1, height: 1 }, true, publish, alert,
@@ -191,6 +191,20 @@ it('holds a confirmed rune through long occlusion and needs five fresh uncovered
   show(absent, 5);
   expect(publish).toHaveBeenLastCalledWith({ state: 'absent' });
   show(partial, 3);
+  expect(alert).toHaveBeenCalledTimes(2);
+  session.stop();
+});
+
+it('alerts for a different rune while the player still covers the previous location', () => {
+  const { show, alert, session } = live(placeRune(48, 44));
+  show(placeRune(48, 44), 2);
+  show(cover(blank(), 44, 40), 10);
+  const next = cover(placeRune(129, 58), 44, 40);
+  show(next, 2);
+  expect(alert).toHaveBeenCalledTimes(1);
+  show(next, 1);
+  expect(alert).toHaveBeenCalledTimes(2);
+  show(next, 6);
   expect(alert).toHaveBeenCalledTimes(2);
   session.stop();
 });

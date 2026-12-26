@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScreenCapture } from '../capture/ScreenCapture';
 import { AlertAudio } from '../audio/AlertAudio';
 import { loadSettings, saveSettings } from '../settings/storage';
-import { REGION_KEYS, validRegion, type Region, type RegionKey } from '../domain/regions';
+import { REGION_KEYS, sameRegion, validRegion, type Region, type RegionKey } from '../domain/regions';
 import { Preview } from './Preview';
 import { regionNames } from './PreviewViewport';
 import { IDLE_YANUS, type YanusStatus } from '../analysis/YanusSession';
@@ -15,6 +15,7 @@ export default function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [sourceSize, setSourceSize] = useState({ width: 0, height: 0 });
   const [active, setActive] = useState<RegionKey>('yanus');
   const [rune, setRune] = useState<RuneStatus>(IDLE_RUNE);
   const [pending, setPending] = useState(false);
@@ -31,6 +32,8 @@ export default function App() {
   const soundSelection = useRef(settings.sounds); soundSelection.current = settings.sounds;
   const alive = useRef(true);
   const report = useCallback((text: string) => setMessage(text), []);
+  const runeAlert = useCallback((signal: AbortSignal) =>
+    audio.current.play('rune', soundSelection.current.rune, signal), []);
   const alert = useCallback((kind: AlertKind) => {
     void audio.current.play(kind, soundSelection.current[kind])
       .catch(error => setMessage(error instanceof Error ? error.message : `${SOUND_NAMES[kind]} 알림음 재생 실패`));
@@ -50,6 +53,7 @@ export default function App() {
   }
   function stop() { capture.current.stop(); audio.current.stop(); setStream(null); }
   function select(region: Region | null) {
+    if (active === 'rune' && sameRegion(settings.regions.rune, region, sourceSize)) return;
     audio.current.stop(active);
     setSettings(s => ({ ...s, regions: { ...s.regions, [active]: region } }));
     setMessage('');
@@ -57,7 +61,7 @@ export default function App() {
   const buffCondition = settings.buffMinNumber === 0 ? '어떤 숫자든' : `${settings.buffMinNumber} 이상을`;
   const detectorText = {
     yanus: `남은 시간 ${yanus.tracking ? yanus.tracking.seconds ?? '—' : yanus.reading?.seconds ?? '—'}초${imageUrl ? ' · 이미지 판독' : ''}`,
-    rune: rune.error ?? ({ idle: '미니맵 지정 및 화면 입력 대기', absent: '룬 미검출', confirming: '룬 상태 연속 확인 중', present: '룬 발견', occluded: '캐릭터가 룬 위치를 가리는 중', error: '분석 오류' })[rune.state],
+    rune: runeText(rune),
     buff: settings.regions.buff ? buffText(buff, settings.buffMinNumber) : '버프 영역을 지정하세요.',
   };
   return <div className="app">
@@ -76,10 +80,10 @@ export default function App() {
           if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) { setMessage('20MB 이하의 PNG, JPEG, WebP 이미지를 선택해 주세요.'); return; }
           stop(); setMessage(''); setImageUrl(URL.createObjectURL(file));
         }} /></label>{imageUrl && <button onClick={() => setImageUrl(null)}>이미지 닫기</button>}</div>
-        <Preview stream={stream} imageUrl={imageUrl} regions={displayRegions} active={active}
+        <Preview stream={stream} imageUrl={imageUrl} size={sourceSize} onSizeChange={setSourceSize} regions={displayRegions} active={active}
           onSelect={select} onError={report} enabled={settings.enabled} yanusAlertSeconds={settings.yanusAlertSeconds}
           buffMinNumber={settings.buffMinNumber} buffAlertDelaySeconds={settings.buffAlertDelaySeconds}
-          onDetection={setYanus} onRuneDetection={setRune} onBuffDetection={setBuff} onAlert={alert} />
+          onDetection={setYanus} onRuneDetection={setRune} onBuffDetection={setBuff} onAlert={alert} onRuneAlert={runeAlert} />
         <div className="tip">솔 야누스는 화면 우상단 ¼에서 자동 탐색합니다. 미니맵과 버프는 위치가 바뀌면 영역을 다시 지정해 주세요.</div>
       </section><aside>
         <section className="panel"><div className="panel-title"><h2>02 <span>관심 영역</span></h2><span className={saved ? 'save' : 'unsaved'}>{saved ? '자동 저장됨' : '저장 실패'}</span></div>
@@ -139,7 +143,7 @@ export default function App() {
                 .catch(error => setMessage(error instanceof Error ? error.message : '오디오를 재생하지 못했습니다. 브라우저 음소거 설정을 확인해 주세요.'));
             }}>♫ {SOUND_NAMES[kind]} 알림음 테스트</button>
           </div>)}
-          <small className="muted">룬은 가림 없이 2초 이상 미검출되면 다음 알림을 준비합니다. 버프는 {buffCondition} 다시 읽으면 준비합니다. 감지를 끄면 해당 분석과 소리가 중단됩니다.</small>
+          <small className="muted">다른 위치의 룬은 3회 연속 확인하면 알립니다. 같은 위치는 가림 없이 2초 이상 미검출되면 다시 알릴 수 있습니다. 버프는 {buffCondition} 다시 읽으면 준비합니다.</small>
         </section>
       </aside></div>
       <footer><span>MAPLE ALERT <b> / </b> 로컬 전용 · v0.1.0</span><span>화면 전송 없음 · 게임 입력 제어 없음</span></footer>
@@ -191,6 +195,20 @@ function buffText({ state, error, reading, tracking }: BuffStatus, minimum: numb
   const waiting = minimum === 0 ? '숫자 감지 대기' : `${minimum} 이상 대기`;
   if (tracking.phase === 'alerted' && state === 'absent') return `알림 완료 · 다시 ${waiting}`;
   return `${value} · ${waiting}`;
+}
+function runeText({ state, playback, error }: RuneStatus) {
+  if (state === 'error') return error ?? '룬 분석 오류';
+  if (state === 'idle') return '미니맵 지정 및 화면 입력 대기';
+  if (state === 'absent') return '룬 미검출';
+  if (state === 'confirming') return '룬 상태 연속 확인 중';
+  if (state === 'occluded') return '캐릭터가 룬 위치를 가리는 중';
+  if (!playback) return '룬 발견';
+  const label = {
+    loading: '알림음 준비 중', playing: '알림음 재생 중', played: '알림음 재생 완료',
+    muted: '음소거로 알림 생략', cancelled: '알림음 재생 취소',
+    retrying: '알림음 재생 실패 · 재시도 대기', failed: '알림음 재생 실패',
+  }[playback];
+  return `룬 발견 · ${label}${playback === 'failed' && error ? ' · ' + error : ''}`;
 }
 function yanusText(status: YanusStatus): string {
   if (status.tracking?.estimated && status.tracking.seconds !== null) return status.tracking.seconds > 0 ? '마지막 확인 시간 기준 카운트다운 · 재탐색 중' : '추정 시간 만료 · 재탐색 중';

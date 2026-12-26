@@ -5,7 +5,7 @@ class FakeContext {
   state='running'; destination={};
   resume=vi.fn(async()=>{}); close=vi.fn(async()=>{});
   decodeAudioData=vi.fn(async()=>({} as AudioBuffer));
-  created: {stop:ReturnType<typeof vi.fn>; start:ReturnType<typeof vi.fn>; buffer:AudioBuffer|null}[]=[];
+  created: {stop:ReturnType<typeof vi.fn>; start:ReturnType<typeof vi.fn>; buffer:AudioBuffer|null; onended: (() => void) | null}[]=[];
   createBufferSource(){const node={buffer:null as AudioBuffer|null,connect:vi.fn(),disconnect:vi.fn(),start:vi.fn(),stop:vi.fn(),onended:null};this.created.push(node);return node;}
   gains: { value: number }[] = [];
   createGain() {
@@ -20,6 +20,44 @@ beforeEach(()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)})));
 });
 afterEach(()=>vi.unstubAllGlobals());
+it('reports normal completion only on ended and cancellation on manual stop', async () => {
+  const audio = new AlertAudio();
+  await audio.prepare();
+  const first = await audio.play('rune');
+  const second = await audio.play('buff');
+  if (first.state !== 'started' || second.state !== 'started') throw new Error('Expected two started sources');
+  context.created[0].onended?.();
+  await expect(first.finished).resolves.toBe('played');
+  audio.stop('buff');
+  await expect(second.finished).resolves.toBe('cancelled');
+  expect(context.created[0].stop).not.toHaveBeenCalled();
+  expect(context.created[1].stop).toHaveBeenCalledTimes(1);
+  audio.close();
+});
+it('cancels the old rune without cancelling a new request using the same buffer', async () => {
+  const audio = new AlertAudio();
+  await audio.prepare();
+  const controller = new AbortController();
+  const old = audio.play('rune', undefined, controller.signal);
+  controller.abort();
+  const next = await audio.play('rune');
+  await expect(old).resolves.toEqual({ state: 'cancelled' });
+  expect(next.state).toBe('started');
+  expect(context.created).toHaveLength(1);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  audio.close();
+});
+it('cleans up a source that throws during start and permits the next attempt', async () => {
+  const audio = new AlertAudio();
+  await audio.prepare();
+  const source = context.createBufferSource();
+  source.start.mockImplementationOnce(() => { throw new Error('start failed'); });
+  vi.spyOn(context, 'createBufferSource').mockReturnValueOnce(source);
+  await expect(audio.play('rune')).rejects.toThrow('start failed');
+  expect((await audio.play('rune')).state).toBe('started');
+  audio.close();
+  expect(source.stop).not.toHaveBeenCalled();
+});
 it('uses the same independent levels for tests and live alerts, even during playback', async () => {
   const audio = new AlertAudio();
   audio.setVolume('rune', 0.2);
