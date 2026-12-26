@@ -53,7 +53,7 @@ export default function App() {
   }
   function stop() { capture.current.stop(); audio.current.stop(); setStream(null); }
   function select(region: Region | null) {
-    if (active === 'rune' && sameRegion(settings.regions.rune, region, sourceSize)) return;
+    if (active === 'rune' && rune.state !== 'cooldown' && sameRegion(settings.regions.rune, region, sourceSize)) return;
     audio.current.stop(active);
     setSettings(s => ({ ...s, regions: { ...s.regions, [active]: region } }));
     setMessage('');
@@ -98,7 +98,9 @@ export default function App() {
             <small className="muted">{buffCondition} 한 번 읽으면 알림을 준비합니다. {settings.buffAlertDelaySeconds === 0
               ? '숫자가 사라지면 바로 알립니다.'
               : `숫자가 사라진 뒤 ${settings.buffAlertDelaySeconds}초 안에 다시 보이면 알림을 보류합니다.`}</small>
-          </> : <p className="muted">룬 아이콘이 나타날 수 있는 미니맵 영역을 선택하세요.</p>}
+          </> : <p className="muted">{rune.state === 'cooldown'
+            ? '다시 드래그하거나 좌표 적용을 누르면 대기를 끝내고 바로 탐색합니다.'
+            : '룬 아이콘이 나타날 수 있는 미니맵 영역을 선택하세요.'}</p>}
           <RegionFields key={active + JSON.stringify(settings.regions[active])} region={settings.regions[active]} onSave={select} />
           <button className="subtle" disabled={!settings.regions[active]} onClick={() => select(null)}>이 영역 초기화</button></>}
         </section>
@@ -143,7 +145,7 @@ export default function App() {
                 .catch(error => setMessage(error instanceof Error ? error.message : '오디오를 재생하지 못했습니다. 브라우저 음소거 설정을 확인해 주세요.'));
             }}>♫ {SOUND_NAMES[kind]} 알림음 테스트</button>
           </div>)}
-          <small className="muted">다른 위치의 룬은 3회 연속 확인하면 알립니다. 같은 위치는 가림 없이 2초 이상 미검출되면 다시 알릴 수 있습니다. 버프는 {buffCondition} 다시 읽으면 준비합니다.</small>
+          <small className="muted">룬 알림음이 끝나면 5분 뒤에 다시 탐색합니다. 미니맵을 다시 지정하면 즉시 탐색합니다. 버프는 {buffCondition} 다시 읽으면 준비합니다.</small>
         </section>
       </aside></div>
       <footer><span>MAPLE ALERT <b> / </b> 로컬 전용 · v0.1.0</span><span>화면 전송 없음 · 게임 입력 제어 없음</span></footer>
@@ -196,7 +198,12 @@ function buffText({ state, error, reading, tracking }: BuffStatus, minimum: numb
   if (tracking.phase === 'alerted' && state === 'absent') return `알림 완료 · 다시 ${waiting}`;
   return `${value} · ${waiting}`;
 }
-function runeText({ state, playback, error }: RuneStatus) {
+function runeText(status: RuneStatus) {
+  if (status.state === 'cooldown') {
+    const seconds = status.remainingSeconds;
+    return `알림음 재생 완료 · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} 후 탐색 재개`;
+  }
+  const { state, playback, error } = status;
   if (state === 'error') return error ?? '룬 분석 오류';
   if (state === 'idle') return '미니맵 지정 및 화면 입력 대기';
   if (state === 'absent') return '룬 미검출';
@@ -204,7 +211,7 @@ function runeText({ state, playback, error }: RuneStatus) {
   if (state === 'occluded') return '캐릭터가 룬 위치를 가리는 중';
   if (!playback) return '룬 발견';
   const label = {
-    loading: '알림음 준비 중', playing: '알림음 재생 중', played: '알림음 재생 완료',
+    loading: '알림음 준비 중', playing: '알림음 재생 중',
     muted: '음소거로 알림 생략', cancelled: '알림음 재생 취소',
     retrying: '알림음 재생 실패 · 재시도 대기', failed: '알림음 재생 실패',
   }[playback];

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { RuneSession } from './RuneSession';
+import type { FrameSource } from './contracts';
 import type { Playback } from '../audio/AlertAudio';
 import type { RuneMatch } from './runeDetector';
 const region = { x: 0, y: 0, width: 0.1, height: 0.1 };
@@ -22,16 +23,74 @@ function liveSession() {
   const detect = vi.fn<() => RuneMatch | 'occluded' | null>(() => rune);
   const play = vi.fn<(signal: AbortSignal) => Promise<Playback>>().mockResolvedValue(played);
   const publish = vi.fn();
-  const session = new RuneSession(
-    { read: () => ({ image: { width: 100, height: 100 } as ImageData, timestampMs: performance.now() }) },
-    region, true, publish, play, { detect },
-  );
+  const read = vi.fn<FrameSource['read']>(() => ({
+    image: { width: 100, height: 100 } as ImageData, timestampMs: performance.now(),
+  }));
+  const session = new RuneSession({ read }, region, true, publish, play, { detect });
   session.start();
-  return { session, detect, play, publish };
+  return { session, read, detect, play, publish };
 }
 
-it('retries a failed load, waits for the sound to end, and does not replay on further observations', async () => {
-  const { session, play, publish } = liveSession();
+it.each([10, 60])('stops scanning for five minutes, then requires three fresh hits at x=%i', async x => {
+  const { session, read, detect, play, publish } = liveSession();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(play).toHaveBeenCalledTimes(1);
+  expect(publish).toHaveBeenLastCalledWith({ state: 'cooldown', playback: 'played', remainingSeconds: 300 });
+  detect.mockReturnValue({ ...rune, x });
+  await vi.advanceTimersByTimeAsync(299999);
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(detect).toHaveBeenCalledTimes(3);
+  expect(publish).toHaveBeenLastCalledWith({ state: 'cooldown', playback: 'played', remainingSeconds: 1 });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(detect).toHaveBeenCalledTimes(4);
+  expect(detect).toHaveBeenLastCalledWith(expect.anything(), undefined);
+  expect(publish).toHaveBeenLastCalledWith({ state: 'confirming' });
+  await vi.advanceTimersByTimeAsync(999);
+  expect(play).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(play).toHaveBeenCalledTimes(2);
+  expect(publish).toHaveBeenLastCalledWith({ state: 'cooldown', playback: 'played', remainingSeconds: 300 });
+  session.stop();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('resumes even if the first frame is unavailable and stays silent until a rune appears', async () => {
+  const { session, read, detect, play, publish } = liveSession();
+  await vi.advanceTimersByTimeAsync(1000);
+  read.mockReturnValueOnce(null);
+  detect.mockReturnValue(null);
+  await vi.advanceTimersByTimeAsync(300000);
+  expect(publish).toHaveBeenLastCalledWith({ state: 'idle' });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(publish).toHaveBeenLastCalledWith({ state: 'absent' });
+  expect(play).toHaveBeenCalledTimes(1);
+  detect.mockReturnValue(rune);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(play).toHaveBeenCalledTimes(2);
+  session.stop();
+});
+
+it('cancels the old countdown when the minimap is reselected and scans the new crop immediately', async () => {
+  const { session, read, detect, play, publish } = liveSession();
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'cooldown' }));
+  session.stop();
+  const crop = { ...region, x: 0.3 };
+  const replacement = new RuneSession({ read }, crop, true, publish, play, { detect });
+  replacement.start();
+  expect(read).toHaveBeenLastCalledWith(crop);
+  expect(publish).toHaveBeenLastCalledWith({ state: 'confirming' });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(play).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(240000);
+  expect(read).toHaveBeenCalledTimes(6);
+  expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'cooldown', remainingSeconds: 60 }));
+  replacement.stop();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('retries a failed load and starts the full cooldown only after playback finishes', async () => {
+  const { session, play, publish, detect } = liveSession();
   let end!: (outcome: 'played') => void;
   const finished = new Promise<'played'>(resolve => { end = resolve; });
   play.mockRejectedValueOnce(new Error('MP3 unavailable')).mockResolvedValueOnce({ state: 'started', finished });
@@ -39,13 +98,39 @@ it('retries a failed load, waits for the sound to end, and does not replay on fu
   expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'present', playback: 'retrying' }));
   await vi.advanceTimersByTimeAsync(999);
   expect(play).toHaveBeenCalledTimes(1);
-  await vi.advanceTimersByTimeAsync(3001);
+  await vi.advanceTimersByTimeAsync(1);
+  detect.mockReturnValue({ ...rune, x: 60 });
+  await vi.advanceTimersByTimeAsync(3000);
   expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ playback: 'playing' }));
   end('played');
   await vi.advanceTimersByTimeAsync(3000);
-  expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ playback: 'played', error: undefined }));
+  expect(publish).toHaveBeenLastCalledWith({ state: 'cooldown', playback: 'played', remainingSeconds: 297 });
   expect(play).toHaveBeenCalledTimes(2);
   session.stop();
+});
+
+it('resumes scanning without cooldown when a started sound is cancelled', async () => {
+  const { session, detect, play, publish } = liveSession();
+  play.mockResolvedValueOnce({ state: 'started', finished: Promise.resolve('cancelled') });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(publish).toHaveBeenLastCalledWith(expect.objectContaining({ playback: 'cancelled' }));
+  detect.mockReturnValue({ ...rune, x: 60 });
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(play).toHaveBeenCalledTimes(2);
+  session.stop();
+});
+
+it('ignores playback completion after the session was stopped', async () => {
+  const { session, play, publish } = liveSession();
+  let end!: (outcome: 'played') => void;
+  play.mockResolvedValueOnce({ state: 'started', finished: new Promise(resolve => { end = resolve; }) });
+  await vi.advanceTimersByTimeAsync(1000);
+  session.stop();
+  const reports = publish.mock.calls.length;
+  end('played');
+  await vi.advanceTimersByTimeAsync(300000);
+  expect(publish).toHaveBeenCalledTimes(reports);
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it('caps failures at three attempts per confirmed rune and gives a new location its own attempts', async () => {
