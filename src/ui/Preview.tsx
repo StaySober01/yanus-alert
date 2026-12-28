@@ -1,3 +1,4 @@
+import { watchCrops } from './watchCrops';
 import { RuneSession, IDLE_RUNE, type RuneStatus } from '../analysis/RuneSession';
 import { BuffSession, IDLE_BUFF, type BuffStatus } from '../analysis/BuffSession';
 import { HuntSession, IDLE_HUNT, type HuntStatus } from '../analysis/HuntSession';
@@ -10,6 +11,7 @@ import { IDLE_YANUS, YanusSession, type YanusStatus } from '../analysis/YanusSes
 import { PreviewViewport, type RegionSelection } from './PreviewViewport';
 import { regionLabel } from './alertCategories';
 import { captureExperience, type RecordProgress } from '../analysis/experienceCapture';
+import { HudSampler } from '../analysis/HudSampler';
 interface Props extends RegionSelection {
   recordExperience?: RecordProgress;
   stream: MediaStream | null;
@@ -40,9 +42,15 @@ export function Preview({
   const image = useRef<HTMLImageElement>(null);
   const crops = useRef<Partial<Record<RegionKey, HTMLCanvasElement | null>>>({});
   const ready = size.width > 0 && size.height > 0;
+  const experience = useRef<HudSampler | null>(null);
   useEffect(() => {
-    if (!recordExperience || !stream || !video.current || !ready) return;
-    return captureExperience(new CanvasFrameSource(video.current), size, recordExperience);
+    if (!stream || !video.current || !ready) return;
+    experience.current = new HudSampler(new CanvasFrameSource(video.current));
+    return () => { experience.current = null; };
+  }, [stream, ready, size.width, size.height]);
+  useEffect(() => {
+    if (!recordExperience || !experience.current) return;
+    return captureExperience(experience.current, size, recordExperience);
   }, [recordExperience, stream, ready, size.width, size.height]);
   const yanusSession = useRef<YanusSession | null>(null);
   const alertSeconds = useRef(yanusAlertSeconds);
@@ -84,7 +92,8 @@ export function Preview({
       onHuntDetection(IDLE_HUNT);
       return;
     }
-    const session = new HuntSession(new CanvasFrameSource(source), size, huntMode, !!stream,
+    const sampler = huntMode === 'experience' && experience.current ? experience.current : new CanvasFrameSource(source);
+    const session = new HuntSession(sampler, size, huntMode, !!stream,
       huntDelay.current, onHuntDetection, () => onAlert('buff'));
     huntSession.current = session;
     session.start();
@@ -110,26 +119,24 @@ export function Preview({
   useEffect(() => {
     const source = stream ? video.current : image.current;
     if (!source || !size.width || !size.height || (source instanceof HTMLImageElement && !source.naturalWidth)) return;
-    const visible = REGION_KEYS.filter(key => regions[key]);
-    if (!visible.length) return;
-    const draw = () => {
+    const previews = new Map<HTMLCanvasElement, Region>();
+    for (const key of REGION_KEYS) {
+      const canvas = crops.current[key], region = regions[key];
+      if (canvas && region) previews.set(canvas, pixelRegion(region, size.width, size.height));
+    }
+    if (!previews.size) return;
+    const draw = (canvas: HTMLCanvasElement) => {
       if (source instanceof HTMLVideoElement && source.readyState < 2) return;
-      for (const key of visible) {
-        const canvas = crops.current[key];
-        const region = regions[key];
-        if (!canvas || !region) continue;
-        const { x, y, width, height } = pixelRegion(region, size.width, size.height);
-        // Only thumbnails are scaled. Detection still reads the original pixels.
-        const scale = Math.min(1, 320 / width, 180 / height);
-        const w = Math.max(1, Math.round(width * scale));
-        const h = Math.max(1, Math.round(height * scale));
-        if (canvas.width !== w) canvas.width = w;
-        if (canvas.height !== h) canvas.height = h;
-        canvas.getContext('2d')?.drawImage(source, x, y, width, height, 0, 0, w, h);
-      }
+      const { x, y, width, height } = previews.get(canvas)!;
+      const scale = Math.min(1, 320 / width, 180 / height);
+      const w = Math.max(1, Math.round(width * scale));
+      const h = Math.max(1, Math.round(height * scale));
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+      canvas.getContext('2d')?.drawImage(source, x, y, width, height, 0, 0, w, h);
     };
-    draw();
-    if (stream) { const timer = window.setInterval(draw, 250); return () => clearInterval(timer); }
+    if (stream) return watchCrops([...previews.keys()], draw);
+    for (const canvas of previews.keys()) draw(canvas);
   }, [stream, imageUrl, regions, size]);
   return <>
     <PreviewViewport key={imageUrl ?? (stream ? 'live' : 'idle')} size={size} huntMode={huntMode}

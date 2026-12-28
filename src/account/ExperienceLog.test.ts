@@ -21,7 +21,7 @@ it('persists pending data across a failed sync without exposing it to another ac
   expect(log.total).toBe(194n);
   await expect(log.flush()).rejects.toThrow('offline');
   expect(new ExperienceLog('bob', save).dirty).toBe(false);
-  await new ExperienceLog('alice', save).flush();
+  expect(await new ExperienceLog('alice', save).flush()).toEqual(new Set(['2026-12-27', '2026-12-28']));
   expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
   expect(save.mock.calls[1][1].earned).toBe('193');
   expect(save.mock.calls[2][1].earned).toBe('1');

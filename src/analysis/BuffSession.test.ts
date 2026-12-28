@@ -104,6 +104,28 @@ it('does not count unreadable digits or missing capture frames as disappearance'
   expect(alert).not.toHaveBeenCalled();
 });
 
+it('reuses only identical successful glyphs and still checks every poll and alert deadline', async () => {
+  const { input, reader, source, session, alert } = setup();
+  session.setAlertDelaySeconds(0.1);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(source.read).toHaveBeenCalledTimes(5);
+  expect(reader.read).toHaveBeenCalledOnce();
+  input.image = { ...visible, data: visible.data.slice() };
+  input.image.data.set([240, 235, 0, 255], (9 * 20 + 11) * 4);
+  reader.read.mockResolvedValueOnce(null);
+  await vi.advanceTimersByTimeAsync(750);
+  expect(reader.read).toHaveBeenCalledTimes(3);
+  input.image = blank;
+  await vi.advanceTimersByTimeAsync(349);
+  expect(alert).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(alert).toHaveBeenCalledOnce();
+  input.image = visible;
+  await vi.advanceTimersByTimeAsync(250);
+  expect(reader.read).toHaveBeenCalledTimes(4);
+  session.stop();
+});
+
 it('reads a still image once without arming or scheduling audio', async () => {
   const { source, publish, alert, session } = setup(false);
   await vi.advanceTimersByTimeAsync(5000);

@@ -1,4 +1,5 @@
 import type { FrameSource } from './contracts';
+import { HudSampler } from './HudSampler';
 import type { FrameSize, Region } from '../domain/regions';
 import { ExperienceTracker } from '../domain/experience';
 import { readExperience } from './huntImage';
@@ -7,11 +8,12 @@ import { automaticHuntRegion, huntSearchRegion } from './huntRegion';
 export type RecordProgress = (result: { day: string; gain: bigint } | null) => void;
 
 // Runs only for a signed-in live capture, independently of the selected alert.
-export function captureExperience(source: FrameSource, size: FrameSize, report: RecordProgress) {
+export function captureExperience(input: FrameSource | HudSampler, size: FrameSize, report: RecordProgress) {
+  const sampler = input instanceof HudSampler ? input : new HudSampler(input);
   const tracker = new ExperienceTracker();
   let region: Region | null = null;
   let misses = 0;
-  const read = () => {
+  return sampler.watch(500, source => {
     try {
       if (!region) {
         const hud = source.read(huntSearchRegion(size));
@@ -30,8 +32,5 @@ export function captureExperience(source: FrameSource, size: FrameSize, report: 
       misses = 0;
       report(null);
     }
-  };
-  read();
-  const timer = setInterval(read, 500);
-  return () => clearInterval(timer);
+  });
 }

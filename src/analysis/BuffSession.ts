@@ -18,6 +18,7 @@ export class BuffSession {
   private tracker = new BuffTracker();
   private timer?: ReturnType<typeof setTimeout>;
   private stopped = false;
+  private last?: { width: number; ink: Uint8ClampedArray; wideLayout: boolean; reading: TimerReading };
 
   constructor(
     private source: FrameSource,
@@ -53,6 +54,7 @@ export class BuffSession {
     try {
       const frame = this.source.read(this.region);
       if (!frame) {
+        this.last = undefined;
         // A stalled capture is not evidence that the number disappeared.
         this.tracker.update('unreadable', performance.now());
         this.timer = setTimeout(this.read, POLL_MS);
@@ -63,10 +65,20 @@ export class BuffSession {
         throw new Error('쿨타임 아이콘 하나 또는 숫자만 가로·세로 4~160픽셀로 지정해 주세요.');
       }
       const digits = buffTimerImage(frame.image);
-      const reading = digits && !digits.clipped ? await this.reader.read(digits.image, digits.wideLayout) : null;
+      let reading: TimerReading | null = null;
+      const last = this.last;
+      this.last = undefined;
+      if (digits && !digits.clipped) {
+        const { ink, width, wideLayout } = digits;
+        const same = last && last.width === width && last.wideLayout === wideLayout &&
+          last.ink.length === ink.length && ink.every((value, i) => value === last.ink[i]);
+        reading = same ? last.reading : await this.reader.read(digits.image, wideLayout);
+        if (reading) this.last = { width, ink, wideLayout, reading };
+      }
       if (this.stopped) return;
       let nextPollMs = POLL_MS;
       if (this.live && performance.now() - frame.timestampMs > 5000) {
+        this.last = undefined;
         this.tracker.update('unreadable', performance.now());
       } else {
         // A failed OCR read with visible yellow glyphs cancels the absence timer.

@@ -24,6 +24,7 @@ self.onmessage = async (event: MessageEvent<{ id: number; templateUrl: string; w
     const result = detector.locate(frame);
     const timer = result.icon ? timerImage(frame, result.icon.bounds) : null;
     const wideLayout = result.icon ? hasWideTimer(frame, result.icon.bounds) : false;
-    self.postMessage({ id, result, timer, wideLayout, durationMs: performance.now() - start });
+    self.postMessage({ id, result, timer, wideLayout, durationMs: performance.now() - start },
+      { transfer: timer ? [timer.data.buffer] : [] });
   } catch (error) { self.postMessage({ id, error: error instanceof Error ? error.message : '아이콘 탐색에 실패했습니다.' }); }
 };

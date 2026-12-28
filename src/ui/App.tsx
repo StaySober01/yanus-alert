@@ -4,7 +4,7 @@ import { IDLE_HUNT, type HuntStatus } from '../analysis/HuntSession';
 import { HUNT_MODES, type HuntMode, type ProgressMode } from '../domain/HuntTracker';
 import { MAX_BUFF_ALERT_DELAY_SECONDS, MAX_BUFF_NUMBER, validBuffAlertDelaySeconds, validBuffMinNumber } from '../domain/alertTiming';
 import { IDLE_RUNE, type RuneStatus } from '../analysis/RuneSession';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useSyncExternalStore, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScreenCapture } from '../capture/ScreenCapture';
 import { AlertAudio } from '../audio/AlertAudio';
 import { loadSettings, saveSettings } from '../settings/storage';
@@ -13,29 +13,82 @@ import { Preview } from './Preview';
 import { alertCategories, huntModes, regionNames } from './alertCategories';
 import solYanusIcon from './sol-yanus.png';
 import { UsageGuide } from './UsageGuide';
-import { useAccount } from '../account/useAccount';
+import { useAccount, type Account } from '../account/useAccount';
 import { AccountMenu } from './AccountMenu';
 import { IDLE_YANUS, type YanusStatus } from '../analysis/YanusSession';
 const labels = { yanus: '솔 야누스 : 새벽', rune: '미니맵 룬', buff: '사냥 멈춤 알림' };
 export default function App() {
-  const [settings, setSettings] = useState(loadSettings);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const account = useAccount(stream);
+  return <div className="app">
+    <header>
+      <h1><a className="brand" href="./"><img className="logo" src={solYanusIcon} alt="" />Yanus Alert</a></h1>
+      <nav aria-label="사이트 메뉴">
+        <UsageGuide />
+        <AccountMenu account={account} />
+      </nav>
+    </header>
+    <Dashboard stream={stream} setStream={setStream} recordExperience={account.record} />
+  </div>;
+}
+
+// An observation can change the tracker without changing its displayed text.
+// Each label subscribes separately so a countdown never rerenders the capture.
+function detector<T>(initial: T) {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => current,
+    publish(value: T) {
+      current = value;
+      listeners.forEach(notify => notify());
+    },
+    subscribe(notify: () => void) {
+      listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    },
+  };
+}
+
+function StatusText<T>({ source, format }: {
+  source: ReturnType<typeof detector<T>>;
+  format: (status: T) => string | undefined;
+}) {
+  const text = useSyncExternalStore(source.subscribe, () => format(source.get()));
+  return <p>{text}</p>;
+}
+
+const Dashboard = memo(function Dashboard({ stream, setStream, recordExperience }: {
+  stream: MediaStream | null;
+  setStream: (stream: MediaStream | null) => void;
+  recordExperience: Account['record'];
+}) {
+  const [settings, setSettings] = useState(loadSettings);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [sourceSize, setSourceSize] = useState({ width: 0, height: 0 });
   const [dragTarget, setDragTarget] = useState<ManualRegionKey | null>(null);
   useEffect(() => setDragTarget(null), [stream, imageUrl]);
-  const [rune, setRune] = useState<RuneStatus>(IDLE_RUNE);
+  const [rune] = useState(() => detector(IDLE_RUNE));
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const [saved, setSaved] = useState(true);
-  const [yanus, setYanus] = useState<YanusStatus>(IDLE_YANUS);
-  const [buff, setBuff] = useState<BuffStatus>(IDLE_BUFF);
-  const [hunt, setHunt] = useState<HuntStatus>(IDLE_HUNT);
+  const [yanus] = useState(() => detector(IDLE_YANUS));
+  const [buff] = useState(() => detector(IDLE_BUFF));
+  const [hunt] = useState(() => detector(IDLE_HUNT));
+  const [icon, setIcon] = useState<Region | null>(null);
+  const [hud, setHud] = useState<Region | null>(null);
+  const setYanus = useCallback((next: YanusStatus) => {
+    if (!sameRegion(yanus.get().region, next.region)) setIcon(next.region);
+    yanus.publish(next);
+  }, [yanus]);
+  const setHunt = useCallback((next: HuntStatus) => {
+    if (!sameRegion(hunt.get().region, next.region)) setHud(next.region);
+    hunt.publish(next);
+  }, [hunt]);
   const { huntMode } = settings;
-  const huntRegion = huntMode === 'cooldown' ? settings.regions.buff : hunt.region;
-  const displayRegions = useMemo(() => ({ ...settings.regions, yanus: yanus.region, buff: huntRegion }),
-    [yanus.region, settings.regions, huntRegion]);
+  const huntRegion = huntMode === 'cooldown' ? settings.regions.buff : hud;
+  const displayRegions = useMemo(() => ({ ...settings.regions, yanus: icon, buff: huntRegion }),
+    [icon, settings.regions, huntRegion]);
   const capture = useRef(new ScreenCapture());
   const audio = useRef(new AlertAudio());
   useEffect(() => {
@@ -68,7 +121,7 @@ export default function App() {
     if (kind === 'buff' && huntMode !== 'cooldown') return;
     if (dragTarget === kind) setDragTarget(null);
     setMessage('');
-    if (kind === 'rune' && rune.state !== 'cooldown' && sameRegion(settings.regions.rune, region, sourceSize)) return;
+    if (kind === 'rune' && rune.get().state !== 'cooldown' && sameRegion(settings.regions.rune, region, sourceSize)) return;
     audio.current.stop(kind);
     setSettings(s => ({ ...s, regions: { ...s.regions, [kind]: region } }));
   }
@@ -77,7 +130,7 @@ export default function App() {
     if (dragTarget === 'buff') setDragTarget(null);
     audio.current.stop('buff');
     setHunt(IDLE_HUNT);
-    setBuff(IDLE_BUFF);
+    buff.publish(IDLE_BUFF);
     setSettings(s => ({ ...s, huntMode: mode }));
   }
   const modeSelector = <div className="hunt-modes" role="group" aria-label="사냥 멈춤 감지 방식">
@@ -85,20 +138,12 @@ export default function App() {
       onClick={() => changeHuntMode(mode)}>{huntModes[mode].name}</button>)}
   </div>;
   const detectorText = {
-    yanus: yanusText(yanus),
-    rune: settings.regions.rune ? runeText(rune) : '영역 미지정',
-    buff: huntMode !== 'cooldown' ? huntText(hunt, huntMode)
-      : huntRegion ? buffText(buff, settings.buffMinNumber) : '영역 미지정',
+    yanus: <StatusText source={yanus} format={yanusText} />,
+    rune: settings.regions.rune ? <StatusText source={rune} format={runeText} /> : <p>영역 미지정</p>,
+    buff: huntMode !== 'cooldown' ? <StatusText source={hunt} format={s => huntText(s, huntMode)} />
+      : huntRegion ? <StatusText source={buff} format={s => buffText(s, settings.buffMinNumber)} /> : <p>영역 미지정</p>,
   };
-  return <div className="app">
-    <header>
-      <h1><a className="brand" href="./"><img className="logo" src={solYanusIcon} alt="" />Yanus Alert</a></h1>
-      <nav aria-label="사이트 메뉴">
-        <UsageGuide />
-        <AccountMenu account={account} />
-      </nav>
-    </header>
-    <main>
+  return <main>
       {message && <div className="message" role="status">{message}<button onClick={() => setMessage('')} aria-label="메시지 닫기">×</button></div>}
       <div className="layout">
         <section className="panel capture-panel">
@@ -112,12 +157,12 @@ export default function App() {
             stop(); setMessage(''); setImageUrl(URL.createObjectURL(file));
           }} /></label>{imageUrl && <button onClick={() => setImageUrl(null)}>이미지 닫기</button>}</div>
           <Preview stream={stream} imageUrl={imageUrl} size={sourceSize} onSizeChange={setSourceSize} regions={displayRegions}
-            recordExperience={account.record}
+            recordExperience={recordExperience}
             dragTarget={dragTarget} onCancel={() => setDragTarget(null)} onSelect={select}
             onError={report} enabled={settings.enabled} yanusAlertSeconds={settings.yanusAlertSeconds}
             huntMode={huntMode} huntDelaySeconds={huntMode === 'cooldown' ? 0 : settings.huntDelays[huntMode]} onHuntDetection={setHunt}
             buffMinNumber={settings.buffMinNumber} buffAlertDelaySeconds={settings.buffAlertDelaySeconds}
-            onDetection={setYanus} onRuneDetection={setRune} onBuffDetection={setBuff} onAlert={alert} onRuneAlert={runeAlert} />
+            onDetection={setYanus} onRuneDetection={rune.publish} onBuffDetection={buff.publish} onAlert={alert} onRuneAlert={runeAlert} />
         </section>
         <aside className="panel">
           <div className="panel-title"><h2>02 <span>관심 영역</span></h2><span className={saved ? 'save' : 'unsaved'}>{saved ? '자동 저장됨' : '저장 실패'}</span></div>
@@ -148,7 +193,7 @@ export default function App() {
               <div className="detector">
                 <div>
                   <h3 id={`alert-${kind}`}><span className="dot" />{labels[kind]}</h3>
-                  <p>{settings.enabled[kind] ? detectorText[kind] : '사용 안 함'}</p>
+                  {settings.enabled[kind] ? detectorText[kind] : <p>사용 안 함</p>}
                 </div>
                 <input type="checkbox" role="switch" aria-label={`${labels[kind]} 감지 사용 설정`} checked={settings.enabled[kind]} onChange={e => {
                   const enabled = e.target.checked;
@@ -202,9 +247,8 @@ export default function App() {
           </section>)}
         </section>
       </div>
-    </main>
-  </div>;
-}
+    </main>;
+});
 function BuffSettingField({ kind, current, onApply }: {
   kind: 'minimum' | 'delay';
   current: number;

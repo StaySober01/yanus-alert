@@ -43,6 +43,26 @@ it('reports ambiguity when two equally good icons are present', () => {
   const duplicate = blank(900, 250); paste(duplicate, buffs, 0, 0); paste(duplicate, buffs, 450, 150);
   const result = locator.locate(duplicate); expect(result.ambiguous).toBe(true); expect(result.icon).toBeNull();
 });
+it('matches a fresh scan through tile boundaries, movement, duplicates, disappearance and resizing', () => {
+  const tracked = new YanusLocator(template);
+  const frame = blank(960, 265);
+  const check = () => {
+    const actual = tracked.locate(frame);
+    expect(actual).toEqual(new YanusLocator(template).locate(frame));
+    return actual;
+  };
+  paste(frame, buffs, 22, 26); // x=155, y=29 crosses tile boundaries on both axes
+  expect(check().icon?.bounds.x).toBe(155);
+  expect(check().icon?.bounds.y).toBe(29);
+  paste(frame, buffs, 510, 136);
+  expect(check().ambiguous).toBe(true);
+  paste(frame, blank(20, 27), 161, 34); // Changed pixels are outside the origin tile.
+  expect(check().icon?.bounds.x).toBe(643);
+  paste(frame, blank(29, 32), 643, 139);
+  expect(check().icon).toBeNull();
+  expect(tracked.locate(buffs)).toEqual(new YanusLocator(template).locate(buffs));
+  expect(check().icon).toBeNull();
+});
 it.skipIf(!existsSync('samples/private/yanus-47.png'))('locates the original full screenshot (private local fixture)', () => {
   const result = locator.locate(png('samples/private/yanus-47.png'));
   expect(result.icon?.bounds).toEqual({ x: 1631, y: 3, width: 29, height: 32 });

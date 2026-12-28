@@ -13,7 +13,6 @@ async function save(userId: string, entry: Entry) {
 
 export function useAccount(stream: MediaStream | null) {
   const [user, setUser] = useState<User | null>(null);
-  const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
   const [tracking, setTracking] = useState<'waiting' | 'reading' | 'unreadable'>('waiting');
   const [total, setTotal] = useState(0n);
@@ -22,16 +21,21 @@ export function useAccount(stream: MediaStream | null) {
     return () => data.subscription.unsubscribe();
   }, []);
   const id = user?.id;
+  const listeners = useMemo(() => new Set<(days: Set<string>) => void>(), [id]);
+  const onSaved = useCallback((notify: (days: Set<string>) => void) => {
+    listeners.add(notify);
+    return () => { listeners.delete(notify); };
+  }, [listeners]);
   const log = useMemo(() => id ? new ExperienceLog(id, save) : null, [id, stream]);
 
   const sync = useCallback(async () => {
     if (!log?.dirty) return;
     try {
-      await log.flush();
+      const days = await log.flush();
       setFailed(false);
-      setRevision(v => v + 1);
+      listeners.forEach(notify => notify(days));
     } catch { setFailed(true); }
-  }, [log]);
+  }, [log, listeners]);
 
   useEffect(() => {
     setTotal(0n);
@@ -60,7 +64,7 @@ export function useAccount(stream: MediaStream | null) {
   }, [log]);
 
   return {
-    user, revision, failed, total, sync, record: log && stream ? record : undefined,
+    user, onSaved, failed, total, sync, record: log && stream ? record : undefined,
     status: !stream ? '화면 공유 대기' : tracking === 'unreadable' ? '경험치 숫자 미검출'
       : tracking === 'reading' ? '경험치 기록 중' : '경험치 확인 중',
   };

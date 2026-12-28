@@ -6,6 +6,8 @@ export interface TimerReader { read(image: Pixels, wideLayout: boolean): Promise
 export class LocalTimerReader implements TimerReader {
   constructor(private parse = parseTimer) {}
   private worker: Promise<OcrWorker> | null = null;
+  private context?: CanvasRenderingContext2D;
+  private pixels?: ImageData;
   private stopped = false;
   private async getWorker() {
     if (this.stopped) throw new Error('판독이 종료되었습니다.');
@@ -22,10 +24,17 @@ export class LocalTimerReader implements TimerReader {
   async read(image: Pixels, wideLayout: boolean) {
     const worker = await this.getWorker();
     if (this.stopped) return null;
-    const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
-    const context = canvas.getContext('2d');
+    const context = this.context ?? document.createElement('canvas').getContext('2d');
     if (!context) throw new Error('숫자 판독용 Canvas를 사용할 수 없습니다.');
-    context.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0);
+    this.context = context;
+    const { canvas } = context;
+    if (!this.pixels || this.pixels.width !== image.width || this.pixels.height !== image.height) {
+      if (canvas.width !== image.width) canvas.width = image.width;
+      if (canvas.height !== image.height) canvas.height = image.height;
+      this.pixels = context.createImageData(image.width, image.height);
+    }
+    this.pixels.data.set(image.data);
+    context.putImageData(this.pixels, 0, 0);
     const { data } = await worker.recognize(canvas);
     return this.stopped ? null : this.parse(data.text, data.confidence, wideLayout);
   }

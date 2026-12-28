@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { captureExperience } from './experienceCapture';
 import { readExperience } from './huntImage';
+import { HudSampler } from './HudSampler';
+import { HuntSession } from './HuntSession';
 
 function line(text: string) {
   const letters: Record<string, number[]> = {
@@ -21,6 +23,36 @@ function line(text: string) {
 }
 
 afterEach(() => { vi.useRealTimers(); });
+
+it('shares a simultaneous EXP read without coupling polling, alert deadlines or shutdown', () => {
+  vi.useFakeTimers();
+  const size = { width: 1920, height: 1080 };
+  let image = line('1,000,000[10.000%]');
+  const read = vi.fn(() => ({ image, timestampMs: performance.now() }));
+  const hud = new HudSampler({ read });
+  const report = vi.fn(), status = vi.fn(), alert = vi.fn();
+  const stop = captureExperience(hud, size, report);
+  const hunt = new HuntSession(hud, size, 'experience', true, 1, status, alert);
+  hunt.start();
+  expect(read).toHaveBeenCalledTimes(2); // locate the HUD and capture the strip once
+  read.mockClear();
+  vi.advanceTimersByTime(500);
+  image = line('1,000,100[10.001%]');
+  vi.advanceTimersByTime(500);
+  expect(read).toHaveBeenCalledTimes(6); // 200, 400, 500, 600, 800, 1000
+  expect(status).toHaveBeenCalledTimes(6);
+  vi.advanceTimersByTime(500);
+  expect(report.mock.calls.map(([result]) => result.gain)).toEqual([0n, 0n, 100n]);
+  stop();
+  vi.advanceTimersByTime(299);
+  expect(alert).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(alert).toHaveBeenCalledOnce();
+  vi.advanceTimersByTime(2000);
+  expect(report).toHaveBeenCalledTimes(3);
+  hunt.stop();
+  expect(vi.getTimerCount()).toBe(0);
+});
 
 it('reads a pixel-doubled experience bar on a large display', () => {
   const source = line('1,000,100[10.001%]');

@@ -43,7 +43,9 @@ export function buffTimerImage(frame: Pixels) {
   const span = right - left + 1;
   return {
     clipped: false as const,
-    image: enlargeTimer(ink, width, rows, span > width * 0.3),
+    width, ink,
+    // Enlarge only when the exact glyph mask requires another OCR pass.
+    get image() { return enlargeTimer(ink, width, rows, span > width * 0.3); },
     wideLayout: span > width * 0.65 && span > strongRows * 2,
   };
 }

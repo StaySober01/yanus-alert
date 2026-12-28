@@ -6,7 +6,7 @@ type Save = (userId: string, entry: Entry) => Promise<void>;
 export class ExperienceLog {
   private readonly prefix: string;
   private pending = new Map<string, Entry>();
-  private active?: Promise<void>;
+  private active?: Promise<Set<string>>;
   private sessionId = crypto.randomUUID();
   private totals = new Map<string, bigint>();
   total = 0n;
@@ -43,12 +43,15 @@ export class ExperienceLog {
   }
 
   private async write() {
+    const saved = new Set<string>();
     for (const [key, entry] of [...this.pending]) {
       await this.save(this.userId, entry);
+      saved.add(entry.day);
       if (this.pending.get(key) === entry) this.pending.delete(key);
       try {
         if (localStorage.getItem(key) === entry.earned) localStorage.removeItem(key);
       } catch { /* A later retry is idempotent. */ }
     }
+    return saved;
   }
 }
