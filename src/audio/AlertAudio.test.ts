@@ -31,10 +31,23 @@ it('marks the existing Japanese voices without relabeling the buff effect or bee
   expect(ALERT_SOUNDS.filter(s => s.label.startsWith('(일본어) ')).map(s => s.id).sort())
     .toEqual(['booster-ending', 'hunt-stopped', 'rune', 'yanus', 'yanus-disappearing']);
 });
+it('keeps the Korean and Japanese voice files distinct for every alert', () => {
+  const clips = ALERT_SOUNDS.filter(sound => 'file' in sound);
+  expect(new Set(clips.map(clip => clip.file)).size).toBe(clips.length);
+  for (const kind of REGION_KEYS) {
+    const labels = clips.filter(clip => clip.kind === kind).map(clip => clip.label);
+    expect(labels.filter(label => label.startsWith('(한국어) '))).toHaveLength(1);
+    expect(labels.some(label => label.startsWith('(일본어) '))).toBe(true);
+  }
+});
 it.each([
   ['booster', 'booster-ending'],
   ['buff', 'hunt-stopped'],
-] as const)('plays the selected Japanese %s clip for previews and live alerts', async (kind, id) => {
+  ['yanus', 'yanus-ko'],
+  ['rune', 'rune-ko'],
+  ['buff', 'hunt-stopped-ko'],
+  ['booster', 'booster-ended-ko'],
+] as const)('plays the selected %s voice %s for previews and live alerts', async (kind, id) => {
   const audio = new AlertAudio();
   await audio.test(kind, id);
   expect(fetch).toHaveBeenCalledWith(`${import.meta.env.BASE_URL}audio/${id}.mp3`);

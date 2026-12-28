@@ -16,6 +16,10 @@ export const ALERT_SOUNDS: readonly AlertSound[] = [
   { id: 'yanus-disappearing', kind: 'yanus', label: '(일본어) 야누스가 사라져', file: 'audio/yanus-disappearing.mp3' },
   { id: 'hunt-stopped', kind: 'buff', label: '(일본어) 캐릭터가 멈춰있어요', file: 'audio/hunt-stopped.mp3' },
   { id: 'booster-ending', kind: 'booster', label: '(일본어) 부스터 꺼져가요', file: 'audio/booster-ending.mp3' },
+  { id: 'yanus-ko', kind: 'yanus', label: '(한국어) 야누스 꺼져가요', file: 'audio/yanus-ko.mp3' },
+  { id: 'rune-ko', kind: 'rune', label: '(한국어) 룬 떴어요', file: 'audio/rune-ko.mp3' },
+  { id: 'hunt-stopped-ko', kind: 'buff', label: '(한국어) 사냥 멈췄어요!', file: 'audio/hunt-stopped-ko.mp3' },
+  { id: 'booster-ended-ko', kind: 'booster', label: '(한국어) 부스터 끝났어요!', file: 'audio/booster-ended-ko.mp3' },
   ...REGION_KEYS.flatMap(kind => BEEPS.map(beep => ({ kind, id: `${kind}-${beep.id}`, label: beep.label, beep }))),
 ];
 export const DEFAULT_SOUNDS: Record<AlertKind, string> = {
