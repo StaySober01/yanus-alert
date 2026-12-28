@@ -3,7 +3,7 @@ import { DEFAULT_CLIPS, DEFAULT_VOLUMES, resolveSound, SOUND_NAMES, type AlertKi
 export type { AlertKind } from './sounds';
 export type Playback = { state: 'muted' | 'cancelled' }
   | { state: 'started'; finished: Promise<'played' | 'cancelled'> };
-export const ALERT_FILES: Record<AlertKind, string> = {
+export const ALERT_FILES = {
   yanus: `${import.meta.env.BASE_URL}${DEFAULT_CLIPS.yanus.file}`,
   rune: `${import.meta.env.BASE_URL}${DEFAULT_CLIPS.rune.file}`,
   buff: `${import.meta.env.BASE_URL}${DEFAULT_CLIPS.buff.file}`,
@@ -14,7 +14,7 @@ export class AlertAudio {
   private sources = new Map<AudioBufferSourceNode, { kind: AlertKind; level: AudioParam; cancel: () => void }>();
   private volumes = { ...DEFAULT_VOLUMES };
   private buffers = new Map<string, Promise<AudioBuffer>>();
-  private generation: Record<AlertKind, number> = { yanus: 0, rune: 0, buff: 0 };
+  private generation: Record<AlertKind, number> = { yanus: 0, rune: 0, buff: 0, booster: 0 };
   async prepare() { this.context ??= new AudioContext(); await this.context.resume(); }
   setVolume(kind: AlertKind, volume: number) {
     if (!Number.isFinite(volume)) return;

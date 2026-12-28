@@ -27,10 +27,10 @@ it('keeps the same crop on a percent round trip or equivalent pixel bounds, but 
   expect(sameRegion(drag, { ...drag, width: 0.5 }, { width: 0, height: 0 })).toBe(false);
 });
 it('recovers malformed and unsupported settings', () => {
-  for (const raw of ['{', 'null', '{"version":2}']) expect(parseSettings(raw).regions).toEqual({ yanus: null, rune: null, buff: null });
+  for (const raw of ['{', 'null', '{"version":2}']) expect(parseSettings(raw).regions).toEqual({ yanus: null, rune: null, buff: null, booster: null });
 });
 it('restores valid properties and bounds volume', () => {
   const s = parseSettings(JSON.stringify({ version: 1, regions: { yanus: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 }, rune: { x: -1 } }, enabled: { yanus: false, rune: 'yes' }, volume: 8 }));
-  expect(s.regions.yanus?.x).toBe(0.1); expect(s.regions.rune).toBeNull(); expect(s.enabled).toEqual({ yanus: false, rune: true, buff: true });
-  expect(s.volumes).toEqual({ yanus: 1, rune: 1, buff: 1 });
+  expect(s.regions.yanus?.x).toBe(0.1); expect(s.regions.rune).toBeNull(); expect(s.enabled).toEqual({ yanus: false, rune: true, buff: true, booster: true });
+  expect(s.volumes).toEqual({ yanus: 1, rune: 1, buff: 1, booster: 1 });
 });

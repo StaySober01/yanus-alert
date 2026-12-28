@@ -58,6 +58,8 @@ h2 span { font-size: 16px; font-weight: 600; color: #e5e8f0; }
 .region-info + .region-fields { margin-top: 16px; border-top: 1px solid #2b3442; }
 .region-fields.rune, .drawing.rune, .alert-row.rune { --accent: #d6b9ff; --tint: #362b48; }
 .region-fields.buff, .drawing.buff, .alert-row.buff { --accent: #96e4cc; --tint: #193e38; }
+.region-info.booster, .alert-row.booster { --accent: #91d2ff; }
+.region-info.booster { padding-top: 16px; border-top: 1px solid #2b3442; }
 .dot { width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
 .draw-region { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; margin-top: 12px; padding: 9px; font-size: 12px; }
 .draw-region:not(:disabled), .drawing { background: var(--tint); color: var(--accent); border-color: transparent; }
@@ -124,6 +126,7 @@ html:has(.guide[open]) { overflow: hidden; }
 .guide dt.yanus { color: #f2c888; }
 .guide dt.rune { color: #d6b9ff; }
 .guide dt.buff { color: #96e4cc; }
+.guide dt.booster { color: #91d2ff; }
 .guide dd { margin: 0; }
 
 .region.yanus span { top: 100%; margin-top: 2px; }
@@ -138,6 +141,9 @@ html:has(.guide[open]) { overflow: hidden; }
 .region.buff span { top: 100%; margin-top: 2px; }
 .region.buff.auto span { top: auto; bottom: 100%; margin: 0 0 2px; left: 50%; transform: translateX(-50%); }
 .crop.buff { max-height: 72px; border-color: #426d64; }
+.region.booster { border-color: #91d2ff; background: #91d2ff15; }
+.region.booster span { top: 100%; margin-top: 2px; background: #91d2ff; }
+.crop.booster { border-color: #41698a; }
 .buff-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 14px; align-items: start; }
 .buff-setting { display: grid; gap: 6px; font-size: 12px; color: #a4b0c2; }
 .buff-setting > span { color: #96e4cc; }

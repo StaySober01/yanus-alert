@@ -1,5 +1,6 @@
 import { ALERT_SOUNDS, SOUND_NAMES, type AlertKind } from '../audio/sounds';
 import { IDLE_BUFF, type BuffStatus } from '../analysis/BuffSession';
+import { IDLE_BOOSTER, type BoosterStatus } from '../analysis/BoosterSession';
 import { IDLE_HUNT, type HuntStatus } from '../analysis/HuntSession';
 import { HUNT_MODES, type HuntMode, type ProgressMode } from '../domain/HuntTracker';
 import { MAX_BUFF_ALERT_DELAY_SECONDS, MAX_BUFF_NUMBER, validBuffAlertDelaySeconds, validBuffMinNumber } from '../domain/alertTiming';
@@ -16,7 +17,7 @@ import { UsageGuide } from './UsageGuide';
 import { useAccount, type Account } from '../account/useAccount';
 import { AccountMenu } from './AccountMenu';
 import { IDLE_YANUS, type YanusStatus } from '../analysis/YanusSession';
-const labels = { yanus: '솔 야누스 : 새벽', rune: '미니맵 룬', buff: '사냥 멈춤 알림' };
+const labels = { yanus: '솔 야누스 : 새벽', rune: '미니맵 룬', buff: '사냥 멈춤 알림', booster: '부스터 종료 알림' };
 export default function App() {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const account = useAccount(stream);
@@ -75,6 +76,12 @@ const Dashboard = memo(function Dashboard({ stream, setStream, recordExperience 
   const [yanus] = useState(() => detector(IDLE_YANUS));
   const [buff] = useState(() => detector(IDLE_BUFF));
   const [hunt] = useState(() => detector(IDLE_HUNT));
+  const [booster] = useState(() => detector(IDLE_BOOSTER));
+  const [timerPanel, setTimerPanel] = useState<Region | null>(null);
+  const setBooster = useCallback((next: BoosterStatus) => {
+    if (!sameRegion(booster.get().region, next.region)) setTimerPanel(next.region);
+    booster.publish(next);
+  }, [booster]);
   const [icon, setIcon] = useState<Region | null>(null);
   const [hud, setHud] = useState<Region | null>(null);
   const setYanus = useCallback((next: YanusStatus) => {
@@ -87,8 +94,8 @@ const Dashboard = memo(function Dashboard({ stream, setStream, recordExperience 
   }, [hunt]);
   const { huntMode } = settings;
   const huntRegion = huntMode === 'cooldown' ? settings.regions.buff : hud;
-  const displayRegions = useMemo(() => ({ ...settings.regions, yanus: icon, buff: huntRegion }),
-    [icon, settings.regions, huntRegion]);
+  const displayRegions = useMemo(() => ({ ...settings.regions, yanus: icon, buff: huntRegion, booster: timerPanel }),
+    [icon, settings.regions, huntRegion, timerPanel]);
   const capture = useRef(new ScreenCapture());
   const audio = useRef(new AlertAudio());
   useEffect(() => {
@@ -139,6 +146,7 @@ const Dashboard = memo(function Dashboard({ stream, setStream, recordExperience 
   </div>;
   const detectorText = {
     yanus: <StatusText source={yanus} format={yanusText} />,
+    booster: <StatusText source={booster} format={boosterText} />,
     rune: settings.regions.rune ? <StatusText source={rune} format={runeText} /> : <p>영역 미지정</p>,
     buff: huntMode !== 'cooldown' ? <StatusText source={hunt} format={s => huntText(s, huntMode)} />
       : huntRegion ? <StatusText source={buff} format={s => buffText(s, settings.buffMinNumber)} /> : <p>영역 미지정</p>,
@@ -158,6 +166,7 @@ const Dashboard = memo(function Dashboard({ stream, setStream, recordExperience 
           }} /></label>{imageUrl && <button onClick={() => setImageUrl(null)}>이미지 닫기</button>}</div>
           <Preview stream={stream} imageUrl={imageUrl} size={sourceSize} onSizeChange={setSourceSize} regions={displayRegions}
             recordExperience={recordExperience}
+            onBoosterDetection={setBooster}
             dragTarget={dragTarget} onCancel={() => setDragTarget(null)} onSelect={select}
             onError={report} enabled={settings.enabled} yanusAlertSeconds={settings.yanusAlertSeconds}
             huntMode={huntMode} huntDelaySeconds={huntMode === 'cooldown' ? 0 : settings.huntDelays[huntMode]} onHuntDetection={setHunt}
@@ -172,6 +181,8 @@ const Dashboard = memo(function Dashboard({ stream, setStream, recordExperience 
             {kinds.map(kind => kind === 'yanus' ? <div className="region-info" key={kind}>
               <img src={solYanusIcon} alt="솔 야누스 아이콘" />
               <strong>{labels.yanus}</strong><span>오른쪽 위 자동 탐색</span>
+            </div> : kind === 'booster' ? <div className="region-info booster" key={kind}>
+              <span className="dot" /><strong>{labels.booster}</strong><span>상단 중앙 자동 탐색</span>
             </div> : kind === 'buff' && huntMode !== 'cooldown' ? <div key={kind} className="region-fields buff">
               <div className="region-info">
                 <span className="dot" /><strong>{labels.buff}</strong><span>하단 중앙 자동 탐색</span>
@@ -280,6 +291,15 @@ function BuffSettingField({ kind, current, onApply }: {
       ? `0~${MAX_BUFF_NUMBER} 사이의 정수를 입력하세요.`
       : `0~${MAX_BUFF_ALERT_DELAY_SECONDS}초 사이에서 0.1초 단위로 입력하세요.`}</small>}
   </form>;
+}
+function boosterText({ phase, error, seconds }: BoosterStatus) {
+  if (phase === 'error') return error;
+  if (phase === 'idle') return '화면 입력 대기';
+  if (phase === 'image') return seconds == null ? '부스터 미검출' : `남은 시간 ${seconds}초 · 이미지 확인됨`;
+  if (phase === 'ended') return '부스터 종료 · 다음 사용 대기';
+  if (phase === 'waiting') return '부스터 사용 대기';
+  if (phase === 'confirming' || seconds == null) return '부스터 타이머 확인 중';
+  return `남은 시간 ${seconds}초 · 감지 중`;
 }
 function huntText({ state, error, sample, tracking }: HuntStatus, mode: ProgressMode) {
   if (state === 'error') return error;

@@ -20,8 +20,8 @@ export interface Settings {
 }
 export const defaultSettings = (): Settings => ({
   version: 1,
-  regions: { yanus: null, rune: null, buff: null },
-  enabled: { yanus: true, rune: true, buff: true },
+  regions: { yanus: null, rune: null, buff: null, booster: null },
+  enabled: { yanus: true, rune: true, buff: true, booster: true },
   volumes: { ...DEFAULT_VOLUMES },
   yanusAlertSeconds: DEFAULT_YANUS_ALERT_SECONDS,
   huntMode: 'experience',
@@ -38,7 +38,7 @@ export function parseSettings(raw: string | null): Settings {
     const s = JSON.parse(raw);
     if (s?.version !== 1) return result;
     for (const key of REGION_KEYS) {
-      if (validRegion(s.regions?.[key])) result.regions[key] = s.regions[key];
+      if (key !== 'booster' && validRegion(s.regions?.[key])) result.regions[key] = s.regions[key];
       if (typeof s.enabled?.[key] === 'boolean') result.enabled[key] = s.enabled[key];
       result.sounds[key] = resolveSound(key, s.sounds?.[key]).id;
       // Older v1 settings stored one volume for all alerts, including mute.

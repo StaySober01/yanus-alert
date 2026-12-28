@@ -1,6 +1,7 @@
 import { watchCrops } from './watchCrops';
 import { RuneSession, IDLE_RUNE, type RuneStatus } from '../analysis/RuneSession';
 import { BuffSession, IDLE_BUFF, type BuffStatus } from '../analysis/BuffSession';
+import { BoosterSession, IDLE_BOOSTER, type BoosterStatus } from '../analysis/BoosterSession';
 import { HuntSession, IDLE_HUNT, type HuntStatus } from '../analysis/HuntSession';
 import type { HuntMode } from '../domain/HuntTracker';
 import { useEffect, useRef } from 'react';
@@ -30,13 +31,14 @@ interface Props extends RegionSelection {
   onRuneDetection: (status: RuneStatus) => void;
   onBuffDetection: (status: BuffStatus) => void;
   onHuntDetection: (status: HuntStatus) => void;
-  onAlert: (kind: 'yanus' | 'buff') => void;
+  onBoosterDetection: (status: BoosterStatus) => void;
+  onAlert: (kind: 'yanus' | 'buff' | 'booster') => void;
   onRuneAlert: (signal: AbortSignal) => Promise<Playback>;
 }
 export function Preview({
   stream, imageUrl, size, onSizeChange, regions, dragTarget, onSelect, onCancel, onError, enabled, yanusAlertSeconds,
   huntMode, huntDelaySeconds, buffMinNumber, buffAlertDelaySeconds, recordExperience,
-  onDetection, onAlert, onRuneAlert, onRuneDetection, onBuffDetection, onHuntDetection,
+  onDetection, onAlert, onRuneAlert, onRuneDetection, onBuffDetection, onHuntDetection, onBoosterDetection,
 }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const image = useRef<HTMLImageElement>(null);
@@ -76,6 +78,14 @@ export function Preview({
     session.start();
     return () => session.stop();
   }, [stream, imageUrl, ready, enabled.rune, regions.rune, onRuneDetection, onRuneAlert]);
+  useEffect(() => {
+    const source = stream ? video.current : imageUrl ? image.current : null;
+    if (!enabled.booster || !source || !ready) { onBoosterDetection(IDLE_BOOSTER); return; }
+    const session = new BoosterSession(new CanvasFrameSource(source), size, !!stream,
+      onBoosterDetection, () => onAlert('booster'));
+    session.start();
+    return () => session.stop();
+  }, [stream, imageUrl, ready, size.width, size.height, enabled.booster, onBoosterDetection, onAlert]);
   useEffect(() => {
     const source = stream ? video.current : imageUrl ? image.current : null;
     if (huntMode !== 'cooldown' || !enabled.buff || !regions.buff || !source || !ready) { onBuffDetection(IDLE_BUFF); return; }
