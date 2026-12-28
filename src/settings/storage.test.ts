@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
 import { parseSettings } from './storage';
+it('restores separate beep choices and rejects a beep ID from another detector', () => {
+  const sounds = { yanus: 'yanus-beep-short', rune: 'rune-beep-rise', buff: 'buff-beep-double' };
+  const restored = parseSettings(JSON.stringify({ version: 1, sounds }));
+  expect(restored.sounds).toEqual(sounds);
+  restored.sounds.buff = sounds.rune;
+  expect(parseSettings(JSON.stringify(restored)).sounds).toEqual({ ...sounds, buff: 'buff' });
+});
 it('restores each alert volume independently, including mute', () => {
   const volumes = { yanus: 0.35, rune: 0, buff: 0.85 };
   const settings = parseSettings(JSON.stringify({ version: 1, volume: 0.75, volumes }));

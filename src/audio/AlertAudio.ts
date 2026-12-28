@@ -1,11 +1,12 @@
-import { DEFAULT_VOLUMES, resolveSound, SOUND_NAMES, type AlertKind, type AlertSound } from './sounds';
+import { createBeepBuffer } from './beeps';
+import { DEFAULT_CLIPS, DEFAULT_VOLUMES, resolveSound, SOUND_NAMES, type AlertKind, type AlertSound } from './sounds';
 export type { AlertKind } from './sounds';
 export type Playback = { state: 'muted' | 'cancelled' }
   | { state: 'started'; finished: Promise<'played' | 'cancelled'> };
 export const ALERT_FILES: Record<AlertKind, string> = {
-  yanus: `${import.meta.env.BASE_URL}${resolveSound('yanus').file}`,
-  rune: `${import.meta.env.BASE_URL}${resolveSound('rune').file}`,
-  buff: `${import.meta.env.BASE_URL}${resolveSound('buff').file}`,
+  yanus: `${import.meta.env.BASE_URL}${DEFAULT_CLIPS.yanus.file}`,
+  rune: `${import.meta.env.BASE_URL}${DEFAULT_CLIPS.rune.file}`,
+  buff: `${import.meta.env.BASE_URL}${DEFAULT_CLIPS.buff.file}`,
 };
 
 export class AlertAudio {
@@ -35,18 +36,21 @@ export class AlertAudio {
     if (generation === this.generation[kind]) await this.play(kind, soundId);
   }
   private load(sound: AlertSound, context: AudioContext): Promise<AudioBuffer> {
-    const kind = sound.id;
-    const cached = this.buffers.get(kind);
+    const key = 'beep' in sound ? sound.beep.id : sound.file;
+    const cached = this.buffers.get(key);
     if (cached) return cached;
-    const pending = fetch(`${import.meta.env.BASE_URL}${sound.file}`).then(async response => {
-      if (!response.ok) throw new Error(`${SOUND_NAMES[sound.kind]} 알림 파일을 불러오지 못했습니다.`);
-      return context.decodeAudioData(await response.arrayBuffer());
-    }).catch(error => {
-      if (this.buffers.get(kind) === pending) this.buffers.delete(kind);
+    const pending = this.createBuffer(sound, context).catch(error => {
+      if (this.buffers.get(key) === pending) this.buffers.delete(key);
       throw error;
     });
-    this.buffers.set(kind, pending);
+    this.buffers.set(key, pending);
     return pending;
+  }
+  private async createBuffer(sound: AlertSound, context: AudioContext): Promise<AudioBuffer> {
+    if ('beep' in sound) return createBeepBuffer(context, sound.beep);
+    const response = await fetch(`${import.meta.env.BASE_URL}${sound.file}`);
+    if (!response.ok) throw new Error(`${SOUND_NAMES[sound.kind]} 알림 파일을 불러오지 못했습니다.`);
+    return context.decodeAudioData(await response.arrayBuffer());
   }
   async play(kind: AlertKind, soundId?: string, signal?: AbortSignal): Promise<Playback> {
     if (signal?.aborted) return { state: 'cancelled' };

@@ -1,8 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AlertAudio, ALERT_FILES } from './AlertAudio';
 import { ALERT_SOUNDS, type AlertSound } from './sounds';
+import { BEEPS } from './beeps';
+import { REGION_KEYS } from '../domain/regions';
 class FakeContext {
   state='running'; destination={};
+  sampleRate = 48000;
+  createBuffer = vi.fn((channels: number, length: number, sampleRate: number) => {
+    const data = new Float32Array(length);
+    return { length, sampleRate, numberOfChannels: channels, getChannelData: () => data };
+  });
   resume=vi.fn(async()=>{}); close=vi.fn(async()=>{});
   decodeAudioData=vi.fn(async()=>({} as AudioBuffer));
   created: {stop:ReturnType<typeof vi.fn>; start:ReturnType<typeof vi.fn>; buffer:AudioBuffer|null; onended: (() => void) | null}[]=[];
@@ -20,6 +27,48 @@ beforeEach(()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)})));
 });
 afterEach(()=>vi.unstubAllGlobals());
+it('marks the existing Japanese voices without relabeling the buff effect or beeps', () => {
+  expect(ALERT_SOUNDS.filter(s => s.label.startsWith('(일본어) ')).map(s => s.id).sort())
+    .toEqual(['rune', 'yanus', 'yanus-disappearing']);
+});
+it('previews every beep for all detectors without fetching files or duplicating buffers', async () => {
+  const audio = new AlertAudio();
+  for (const kind of REGION_KEYS) {
+    const choices = ALERT_SOUNDS.filter(s => s.kind === kind && 'beep' in s);
+    expect(choices.map(s => s.label)).toEqual(BEEPS.map(b => b.label));
+    for (const choice of choices) {
+      await audio.test(kind, choice.id);
+      const data = context.created.at(-1)!.buffer!.getChannelData(0);
+      expect(data.length).toBeLessThan(context.sampleRate);
+      expect(data[0]).toBe(0);
+      expect(Math.abs(data[data.length - 1])).toBe(0);
+      const peak = data.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+      expect(peak).toBeGreaterThan(0.1);
+      expect(peak).toBeLessThan(1);
+      audio.stop(kind);
+    }
+  }
+  expect(context.createBuffer).toHaveBeenCalledTimes(BEEPS.length);
+  expect(fetch).not.toHaveBeenCalled();
+  audio.close();
+});
+it('shares a beep across tests and live playback but keeps volume, cancellation and completion independent', async () => {
+  const audio = new AlertAudio();
+  audio.setVolume('rune', 0.25);
+  audio.setVolume('buff', 0.6);
+  await audio.test('buff', 'buff-beep-triple');
+  const playback = await audio.play('rune', 'rune-beep-triple');
+  if (playback.state !== 'started') throw new Error('Expected rune playback');
+  const [buff, rune] = context.created;
+  expect(rune.buffer).toBe(buff.buffer);
+  expect(context.gains.map(g => g.value)).toEqual([0.6, 0.25]);
+  audio.stop('buff');
+  expect(buff.stop).toHaveBeenCalledOnce();
+  expect(rune.stop).not.toHaveBeenCalled();
+  rune.onended?.();
+  await expect(playback.finished).resolves.toBe('played');
+  audio.close();
+});
 it('reports normal completion only on ended and cancellation on manual stop', async () => {
   const audio = new AlertAudio();
   await audio.prepare();
