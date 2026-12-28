@@ -2,14 +2,14 @@ import { REGION_KEYS, type RegionKey } from '../domain/regions';
 import { BEEPS, type Beep } from './beeps';
 
 export type AlertKind = RegionKey;
-export const SOUND_NAMES: Record<AlertKind, string> = { yanus: '야누스', rune: '룬', buff: '버프' };
+export const SOUND_NAMES: Record<AlertKind, string> = { yanus: '야누스', rune: '룬', buff: '사냥 멈춤' };
 export type AlertSound = { id: string; kind: AlertKind; label: string } & ({ file: string } | { beep: Beep });
 
 // Keep IDs stable so saved selections survive label/file changes.
 export const DEFAULT_CLIPS = {
   yanus: { id: 'yanus', kind: 'yanus', label: '(일본어) 야누스 10초 남았어요', file: 'audio/yanus.mp3' },
   rune: { id: 'rune', kind: 'rune', label: '(일본어) 룬 나왔어요', file: 'audio/rune.mp3' },
-  buff: { id: 'buff', kind: 'buff', label: '버프 종료 · 두 번 울리는 효과음', file: 'audio/buff.mp3' },
+  buff: { id: 'buff', kind: 'buff', label: '사냥 멈춤 · 두 번 울리는 효과음', file: 'audio/buff.mp3' },
 } satisfies Record<AlertKind, AlertSound>;
 export const ALERT_SOUNDS: readonly AlertSound[] = [
   ...Object.values(DEFAULT_CLIPS),

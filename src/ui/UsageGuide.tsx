@@ -5,7 +5,7 @@ import { alertCategories } from './alertCategories';
 const instructions: Record<AlertKind, { name: string; text: string }> = {
   yanus: { name: '솔 야누스', text: '화면 오른쪽 위에서 자동으로 찾습니다. 남은 시간이 설정값 이하가 되면 한 번 알립니다.' },
   rune: { name: '미니맵 룬', text: '미리보기에서 지도 전체를 드래그하세요. 룬 알림이 끝나면 5분간 탐색을 멈춥니다.' },
-  buff: { name: '버프 종료', text: '노란 숫자가 가운데 오도록 아이콘 하나를 드래그하세요. 기준 이상의 숫자를 감지한 뒤 설정한 시간 동안 숫자가 보이지 않으면 알립니다.' },
+  buff: { name: '사냥 멈춤', text: '방식을 고르고 해당 영역을 드래그하세요. 경험치 숫자가 바뀌거나 MP가 줄어든 뒤, 같은 동작이 설정 시간 동안 없으면 한 번 알립니다.' },
 };
 
 export function UsageGuide() {
@@ -28,7 +28,7 @@ export function UsageGuide() {
           <button type="button" className="guide-close" aria-label="이용방법 닫기" onClick={() => dialog.current?.close()}>×</button>
         </div>
         <p><strong>화면 공유 시작</strong>을 눌러 게임 창이나 모니터를 선택하세요.</p>
-        <p><strong>관심 영역</strong>에서 미니맵이나 버프의 <strong>드래그로 지정</strong>을 누르세요.</p>
+        <p><strong>관심 영역</strong>에서 <strong>드래그로 지정</strong>을 눌러 감지할 곳을 표시하세요.</p>
         <p><strong>감지 및 알림</strong>에서 원하는 항목을 켜고 항목별로 알림음과 음량을 설정하세요.</p>
         {alertCategories.map(({ id, title, kinds }) => <section key={id}>
           <h3 className="category-title">{title}</h3>
@@ -37,6 +37,11 @@ export function UsageGuide() {
               <dt className={kind}>{instructions[kind].name}</dt>
               <dd>{instructions[kind].text}</dd>
             </div>)}
+            {id === 'extra' && <>
+              <div><dt>경험치 변화</dt><dd>경험치 바의 숫자를 퍼센트까지 포함해 지정하세요.</dd></div>
+              <div><dt>마나 소모</dt><dd>HP를 제외한 MP 숫자와 파란 막대 전체를 지정하세요. 회복은 소모로 세지 않습니다.</dd></div>
+              <div><dt>쿨타임 변화</dt><dd>버프나 스킬 아이콘 하나를 지정하세요. 기준 이상인 노란 숫자가 사라지면 대기 후 알립니다. 짧은 쿨타임은 기준을 0으로 두세요.</dd></div>
+            </>}
           </dl>
         </section>)}
         <p><strong>미리보기</strong>에서 휠로 확대·축소하고 <strong>Shift + 드래그</strong>로 이동하세요.</p>

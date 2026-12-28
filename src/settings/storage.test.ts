@@ -1,5 +1,23 @@
 import { expect, it } from 'vitest';
 import { parseSettings } from './storage';
+
+it('moves an existing buff into cooldown mode without losing its region, settings or audio', () => {
+  const buff = { x: 0.1, y: 0.2, width: 0.03, height: 0.06 };
+  const old = { version: 1, regions: { buff }, enabled: { buff: false }, buffMinNumber: 5,
+    buffAlertDelaySeconds: 1.5, volumes: { buff: 0.2 }, sounds: { buff: 'buff-beep-rise' } };
+  expect(parseSettings(JSON.stringify(old))).toMatchObject({ ...old, huntMode: 'cooldown' });
+});
+
+it('stores three separate crops and per-mode delays and validates new settings', () => {
+  const buff = { x: 0.6, y: 0.1, width: 0.04, height: 0.05 };
+  const huntRegions = { experience: { ...buff, y: 0.9 }, mana: { ...buff, y: 0.8 } };
+  const saved = { version: 1, regions: { buff }, huntMode: 'mana', huntRegions, huntDelays: { experience: 15, mana: 3 } };
+  expect(parseSettings(JSON.stringify(saved))).toMatchObject(saved);
+  expect(parseSettings(JSON.stringify({ version: 1, huntRegions: { mana: { ...buff, x: 1 } },
+    huntDelays: { mana: -1, experience: 123 }, huntMode: 'invalid' }))).toMatchObject({
+    huntMode: 'experience', huntRegions: { experience: null, mana: null }, huntDelays: { experience: 10, mana: 5 },
+  });
+});
 it('restores separate beep choices and rejects a beep ID from another detector', () => {
   const sounds = { yanus: 'yanus-beep-short', rune: 'rune-beep-rise', buff: 'buff-beep-double' };
   const restored = parseSettings(JSON.stringify({ version: 1, sounds }));

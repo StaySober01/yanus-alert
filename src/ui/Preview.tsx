@@ -1,5 +1,7 @@
 import { RuneSession, IDLE_RUNE, type RuneStatus } from '../analysis/RuneSession';
 import { BuffSession, IDLE_BUFF, type BuffStatus } from '../analysis/BuffSession';
+import { HuntSession, IDLE_HUNT, type HuntStatus } from '../analysis/HuntSession';
+import type { HuntMode } from '../domain/HuntTracker';
 import { useEffect, useRef } from 'react';
 import { pixelRegion, REGION_KEYS, type FrameSize, type Region, type RegionKey } from '../domain/regions';
 import type { Playback } from '../audio/AlertAudio';
@@ -15,17 +17,21 @@ interface Props extends RegionSelection {
   onError: (message: string) => void;
   enabled: Record<RegionKey, boolean>;
   yanusAlertSeconds: number;
+  huntMode: HuntMode;
+  huntDelaySeconds: number;
   buffMinNumber: number;
   buffAlertDelaySeconds: number;
   onDetection: (status: YanusStatus) => void;
   onRuneDetection: (status: RuneStatus) => void;
   onBuffDetection: (status: BuffStatus) => void;
+  onHuntDetection: (status: HuntStatus) => void;
   onAlert: (kind: 'yanus' | 'buff') => void;
   onRuneAlert: (signal: AbortSignal) => Promise<Playback>;
 }
 export function Preview({
   stream, imageUrl, size, onSizeChange, regions, dragTarget, onSelect, onCancel, onError, enabled, yanusAlertSeconds,
-  buffMinNumber, buffAlertDelaySeconds, onDetection, onAlert, onRuneAlert, onRuneDetection, onBuffDetection,
+  huntMode, huntDelaySeconds, buffMinNumber, buffAlertDelaySeconds,
+  onDetection, onAlert, onRuneAlert, onRuneDetection, onBuffDetection, onHuntDetection,
 }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const image = useRef<HTMLImageElement>(null);
@@ -36,6 +42,12 @@ export function Preview({
   alertSeconds.current = yanusAlertSeconds;
   useEffect(() => { yanusSession.current?.setAlertSeconds(yanusAlertSeconds); }, [yanusAlertSeconds]);
   const buffSession = useRef<BuffSession | null>(null);
+  const huntSession = useRef<HuntSession | null>(null);
+  const huntDelay = useRef(huntDelaySeconds);
+  useEffect(() => {
+    huntDelay.current = huntDelaySeconds;
+    if (huntSession.current) huntSession.current.delaySeconds = huntDelaySeconds;
+  }, [huntDelaySeconds]);
   const buffSettings = useRef({ buffMinNumber, buffAlertDelaySeconds });
   useEffect(() => {
     buffSettings.current = { buffMinNumber, buffAlertDelaySeconds };
@@ -51,14 +63,26 @@ export function Preview({
   }, [stream, imageUrl, ready, enabled.rune, regions.rune, onRuneDetection, onRuneAlert]);
   useEffect(() => {
     const source = stream ? video.current : imageUrl ? image.current : null;
-    if (!enabled.buff || !regions.buff || !source || !ready) { onBuffDetection(IDLE_BUFF); return; }
+    if (huntMode !== 'cooldown' || !enabled.buff || !regions.buff || !source || !ready) { onBuffDetection(IDLE_BUFF); return; }
     const session = new BuffSession(new CanvasFrameSource(source), regions.buff, !!stream, onBuffDetection, () => onAlert('buff'));
     buffSession.current = session;
     session.setMinNumber(buffSettings.current.buffMinNumber);
     session.setAlertDelaySeconds(buffSettings.current.buffAlertDelaySeconds);
     session.start();
     return () => { session.stop(); buffSession.current = null; };
-  }, [stream, imageUrl, ready, enabled.buff, regions.buff, onBuffDetection, onAlert]);
+  }, [stream, imageUrl, ready, enabled.buff, regions.buff, huntMode, onBuffDetection, onAlert]);
+  useEffect(() => {
+    const source = stream ? video.current : imageUrl ? image.current : null;
+    if (huntMode === 'cooldown' || !enabled.buff || !regions.buff || !source || !ready) {
+      onHuntDetection(IDLE_HUNT);
+      return;
+    }
+    const session = new HuntSession(new CanvasFrameSource(source), regions.buff, huntMode, !!stream,
+      huntDelay.current, onHuntDetection, () => onAlert('buff'));
+    huntSession.current = session;
+    session.start();
+    return () => { session.stop(); huntSession.current = null; };
+  }, [stream, imageUrl, ready, size.width, size.height, enabled.buff, regions.buff, huntMode, onHuntDetection, onAlert]);
   useEffect(() => {
     onSizeChange({ width: 0, height: 0 });
     const v = video.current;

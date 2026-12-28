@@ -60,7 +60,7 @@ export class BuffSession {
       }
       const { width, height } = frame.image;
       if (width < 4 || height < 4 || width > 160 || height > 160) {
-        throw new Error('버프 아이콘 하나 또는 숫자만 가로·세로 4~160픽셀로 지정해 주세요.');
+        throw new Error('쿨타임 아이콘 하나 또는 숫자만 가로·세로 4~160픽셀로 지정해 주세요.');
       }
       const digits = buffTimerImage(frame.image);
       const reading = digits && !digits.clipped ? await this.reader.read(digits.image, digits.wideLayout) : null;
@@ -80,7 +80,7 @@ export class BuffSession {
       }
       if (this.live && !this.stopped) this.timer = setTimeout(this.read, nextPollMs);
     } catch (error) {
-      if (!this.stopped) this.publish({ state: 'error', error: error instanceof Error ? error.message : '버프 숫자 판독 실패' });
+      if (!this.stopped) this.publish({ state: 'error', error: error instanceof Error ? error.message : '쿨타임 숫자 판독 실패' });
       this.stop();
     }
   };

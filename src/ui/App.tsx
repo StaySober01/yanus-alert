@@ -1,5 +1,7 @@
 import { ALERT_SOUNDS, SOUND_NAMES, type AlertKind } from '../audio/sounds';
 import { IDLE_BUFF, type BuffStatus } from '../analysis/BuffSession';
+import { IDLE_HUNT, type HuntStatus } from '../analysis/HuntSession';
+import { HUNT_MODES, type HuntMode, type ProgressMode } from '../domain/HuntTracker';
 import { MAX_BUFF_ALERT_DELAY_SECONDS, MAX_BUFF_NUMBER, validBuffAlertDelaySeconds, validBuffMinNumber } from '../domain/alertTiming';
 import { IDLE_RUNE, type RuneStatus } from '../analysis/RuneSession';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,7 +15,12 @@ import { alertCategories } from './alertCategories';
 import solYanusIcon from './sol-yanus.png';
 import { UsageGuide } from './UsageGuide';
 import { IDLE_YANUS, type YanusStatus } from '../analysis/YanusSession';
-const labels = { yanus: '솔 야누스 : 새벽', rune: '미니맵 룬', buff: '버프 종료' };
+const labels = { yanus: '솔 야누스 : 새벽', rune: '미니맵 룬', buff: '사냥 멈춤 알림' };
+const huntModes = {
+  experience: { name: '경험치 변화', target: '경험치 숫자' },
+  mana: { name: '마나 소모', target: 'MP 숫자와 막대' },
+  cooldown: { name: '쿨타임 변화', target: '쿨타임 아이콘' },
+};
 export default function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -27,7 +34,11 @@ export default function App() {
   const [saved, setSaved] = useState(true);
   const [yanus, setYanus] = useState<YanusStatus>(IDLE_YANUS);
   const [buff, setBuff] = useState<BuffStatus>(IDLE_BUFF);
-  const displayRegions = useMemo(() => ({ ...settings.regions, yanus: yanus.region }), [yanus.region, settings.regions]);
+  const [hunt, setHunt] = useState<HuntStatus>(IDLE_HUNT);
+  const { huntMode } = settings;
+  const huntRegion = huntMode === 'cooldown' ? settings.regions.buff : settings.huntRegions[huntMode];
+  const displayRegions = useMemo(() => ({ ...settings.regions, yanus: yanus.region, buff: huntRegion }),
+    [yanus.region, settings.regions, huntRegion]);
   const capture = useRef(new ScreenCapture());
   const audio = useRef(new AlertAudio());
   useEffect(() => {
@@ -61,12 +72,28 @@ export default function App() {
     setMessage('');
     if (kind === 'rune' && rune.state !== 'cooldown' && sameRegion(settings.regions.rune, region, sourceSize)) return;
     audio.current.stop(kind);
+    if (kind === 'buff' && huntMode !== 'cooldown') {
+      setSettings(s => ({ ...s, huntRegions: { ...s.huntRegions, [huntMode]: region } }));
+      return;
+    }
     setSettings(s => ({ ...s, regions: { ...s.regions, [kind]: region } }));
   }
+  function changeHuntMode(mode: HuntMode) {
+    if (huntMode === mode) return;
+    if (dragTarget === 'buff') setDragTarget(null);
+    audio.current.stop('buff');
+    setHunt(IDLE_HUNT);
+    setBuff(IDLE_BUFF);
+    setSettings(s => ({ ...s, huntMode: mode }));
+  }
+  const modeSelector = <div className="hunt-modes" role="group" aria-label="사냥 멈춤 감지 방식">
+    {HUNT_MODES.map(mode => <button key={mode} type="button" aria-pressed={mode === huntMode}
+      onClick={() => changeHuntMode(mode)}>{huntModes[mode].name}</button>)}
+  </div>;
   const detectorText = {
     yanus: yanusText(yanus),
     rune: settings.regions.rune ? runeText(rune) : '영역 미지정',
-    buff: settings.regions.buff ? buffText(buff, settings.buffMinNumber) : '영역 미지정',
+    buff: !huntRegion ? '영역 미지정' : huntMode === 'cooldown' ? buffText(buff, settings.buffMinNumber) : huntText(hunt, huntMode),
   };
   return <div className="app">
     <header>
@@ -89,6 +116,7 @@ export default function App() {
           <Preview stream={stream} imageUrl={imageUrl} size={sourceSize} onSizeChange={setSourceSize} regions={displayRegions}
             dragTarget={dragTarget} onCancel={() => setDragTarget(null)} onSelect={select}
             onError={report} enabled={settings.enabled} yanusAlertSeconds={settings.yanusAlertSeconds}
+            huntMode={huntMode} huntDelaySeconds={huntMode === 'cooldown' ? 0 : settings.huntDelays[huntMode]} onHuntDetection={setHunt}
             buffMinNumber={settings.buffMinNumber} buffAlertDelaySeconds={settings.buffAlertDelaySeconds}
             onDetection={setYanus} onRuneDetection={setRune} onBuffDetection={setBuff} onAlert={alert} onRuneAlert={runeAlert} />
         </section>
@@ -100,10 +128,13 @@ export default function App() {
             {kinds.map(kind => kind === 'yanus' ? <div className="region-info" key={kind}>
               <img src={solYanusIcon} alt="솔 야누스 아이콘" />
               <strong>{labels.yanus}</strong><span>오른쪽 위 자동 탐색</span>
-            </div> : <RegionFields key={kind + JSON.stringify(settings.regions[kind])}
-              kind={kind} region={settings.regions[kind]} onSave={select}
+            </div> : <RegionFields key={kind + (kind === 'buff' ? huntMode : '') + JSON.stringify(displayRegions[kind])}
+              kind={kind} region={displayRegions[kind]} onSave={select}
+              target={kind === 'buff' ? huntModes[huntMode].target : undefined}
               ready={sourceSize.width > 0 && sourceSize.height > 0} drawing={dragTarget === kind}
-              onDraw={() => setDragTarget(dragTarget === kind ? null : kind)} />)}
+              onDraw={() => setDragTarget(dragTarget === kind ? null : kind)}>
+              {kind === 'buff' && modeSelector}
+            </RegionFields>)}
           </section>)}
         </aside>
         <section className="panel alerts-panel">
@@ -125,12 +156,22 @@ export default function App() {
                 <input aria-label="야누스 알림 시점 (초)" type="range" min="1" max="120" step="1" value={settings.yanusAlertSeconds}
                   onChange={e => setSettings(s => ({ ...s, yanusAlertSeconds: Number(e.target.value) }))} />
               </label>}
-              {kind === 'buff' && <div className="buff-settings">
-                <BuffSettingField kind="minimum" current={settings.buffMinNumber}
-                  onApply={minimum => setSettings(s => ({ ...s, buffMinNumber: minimum }))} />
-                <BuffSettingField kind="delay" current={settings.buffAlertDelaySeconds}
-                  onApply={seconds => setSettings(s => ({ ...s, buffAlertDelaySeconds: seconds }))} />
-              </div>}
+              {kind === 'buff' && <>
+                {modeSelector}
+                {huntMode === 'cooldown' ? <div className="buff-settings">
+                  <BuffSettingField kind="minimum" current={settings.buffMinNumber}
+                    onApply={minimum => setSettings(s => ({ ...s, buffMinNumber: minimum }))} />
+                  <BuffSettingField kind="delay" current={settings.buffAlertDelaySeconds}
+                    onApply={seconds => setSettings(s => ({ ...s, buffAlertDelaySeconds: seconds }))} />
+                </div> : <label className="volume">{huntModes[huntMode].name} 없음
+                  <span>{settings.huntDelays[huntMode]}초 후 알림</span>
+                  <input aria-label={`${huntModes[huntMode].name} 없음 알림 대기 시간 (초)`} type="range" min="1" max="120"
+                    value={settings.huntDelays[huntMode]} onChange={e => {
+                      const seconds = e.currentTarget.valueAsNumber;
+                      setSettings(s => ({ ...s, huntDelays: { ...s.huntDelays, [huntMode]: seconds } }));
+                    }} />
+                </label>}
+              </>}
             </div>
             <div className="sound-choice">
               <label>알림음
@@ -170,7 +211,7 @@ function BuffSettingField({ kind, current, onApply }: {
   const [draft, setDraft] = useState(String(current));
   const value = draft === '' ? NaN : Number(draft);
   const valid = minimum ? validBuffMinNumber(value) : validBuffAlertDelaySeconds(value);
-  const label = minimum ? '버프 알림 기준 숫자' : '버프 알림 대기 시간';
+  const label = minimum ? '쿨타임 기준 숫자' : '쿨타임 알림 대기 시간';
   return <form className="buff-setting" aria-label={label} onSubmit={e => {
     e.preventDefault();
     if (valid) onApply(value);
@@ -192,10 +233,23 @@ function BuffSettingField({ kind, current, onApply }: {
       : `0~${MAX_BUFF_ALERT_DELAY_SECONDS}초 사이에서 0.1초 단위로 입력하세요.`}</small>}
   </form>;
 }
+function huntText({ state, error, sample, tracking }: HuntStatus, mode: ProgressMode) {
+  if (state === 'error') return error;
+  if (state === 'unreadable') return `${huntModes[mode].target} 영역을 확인해 주세요.`;
+  if (!sample) return '화면 입력 대기';
+  let value = '';
+  if (sample.kind === 'experience' && sample.percent) value = `경험치 ${sample.percent}% · `;
+  if (sample.kind === 'mana') value = `MP ${sample.value.toLocaleString()} · `;
+  if (sample.kind === 'bar') value = 'MP 막대 · ';
+  if (!tracking) return value + '이미지 확인됨';
+  if (tracking.phase === 'waiting') return value + `첫 ${huntModes[mode].name} 대기`;
+  if (tracking.phase === 'alerted') return value + '멈춤 알림 완료 · 재개 대기';
+  return value + `감시 중 · ${Math.ceil(tracking.remainingMs / 1000)}초 후 알림`;
+}
 function buffText({ state, error, reading, tracking }: BuffStatus, minimum: number): string {
-  if (state === 'error') return error ?? '버프 판독 오류';
+  if (state === 'error') return error ?? '쿨타임 판독 오류';
   if (state === 'idle') return '화면 입력 대기';
-  if (state === 'reading') return '버프 숫자 판독 중…';
+  if (state === 'reading') return '쿨타임 숫자 판독 중…';
   if (state === 'clipped') return '숫자가 잘릴 수 있어요. 영역을 조금 넓혀 주세요.';
   if (tracking?.phase === 'missing') return `숫자 사라짐 · ${(Math.ceil(tracking.remainingMs / 100) / 10).toFixed(1)}초 후 알림`;
   const value = reading
@@ -245,7 +299,9 @@ function yanusText({ state, tracking, reading, error }: YanusStatus): string {
     case 'error': return error ?? '탐색 중 오류가 발생했습니다.';
   }
 }
-function RegionFields({ kind, region, onSave, ready, drawing, onDraw }: {
+function RegionFields({ kind, region, onSave, ready, drawing, onDraw, target, children }: {
+  target?: string;
+  children?: React.ReactNode;
   kind: ManualRegionKey;
   region: Region | null;
   onSave: (kind: ManualRegionKey, region: Region | null) => void;
@@ -262,12 +318,13 @@ function RegionFields({ kind, region, onSave, ready, drawing, onDraw }: {
       <span className={`dot ${kind}`} /><strong>{labels[kind]}</strong>
       <span>{drawing ? '지정 중' : region ? '지정 완료' : '미지정'}</span>
     </div>
+    {children}
     <button type="button" className="draw-region" disabled={!ready} aria-pressed={drawing}
-      aria-label={`${name} ${drawing ? '지정 취소' : '드래그로 지정'}`} onClick={onDraw}>
+      aria-label={`${target ?? name} ${drawing ? '지정 취소' : '드래그로 지정'}`} onClick={onDraw}>
       <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
         <path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5M7 10h6m-3-3v6" />
       </svg>
-      {drawing ? '지정 취소' : '드래그로 지정'}
+      {drawing ? '지정 취소' : target ? `${target} 드래그로 지정` : '드래그로 지정'}
     </button>
     <div className="coordinates">
       {(['x', 'y', 'width', 'height'] as const).map((key, i) => <label key={key}>

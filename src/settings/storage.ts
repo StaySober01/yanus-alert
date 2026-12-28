@@ -4,12 +4,17 @@ import {
   validAlertSeconds, validBuffAlertDelaySeconds, validBuffMinNumber,
 } from '../domain/alertTiming';
 import { DEFAULT_SOUNDS, DEFAULT_VOLUMES, resolveSound, type AlertKind } from '../audio/sounds';
+import type { HuntMode, ProgressMode } from '../domain/HuntTracker';
 export interface Settings {
   version: 1;
   regions: Record<RegionKey, Region | null>;
   enabled: Record<RegionKey, boolean>;
   volumes: Record<AlertKind, number>;
   yanusAlertSeconds: number;
+  // The original buff slot holds the shared sound/switch and the cooldown crop.
+  huntMode: HuntMode;
+  huntRegions: Record<ProgressMode, Region | null>;
+  huntDelays: Record<ProgressMode, number>;
   buffMinNumber: number;
   buffAlertDelaySeconds: number;
   sounds: Record<AlertKind, string>;
@@ -20,6 +25,9 @@ export const defaultSettings = (): Settings => ({
   enabled: { yanus: true, rune: true, buff: true },
   volumes: { ...DEFAULT_VOLUMES },
   yanusAlertSeconds: DEFAULT_YANUS_ALERT_SECONDS,
+  huntMode: 'experience',
+  huntRegions: { experience: null, mana: null },
+  huntDelays: { experience: 10, mana: 5 },
   buffMinNumber: DEFAULT_BUFF_MIN_NUMBER,
   buffAlertDelaySeconds: DEFAULT_BUFF_ALERT_DELAY_SECONDS,
   sounds: { ...DEFAULT_SOUNDS },
@@ -40,6 +48,12 @@ export function parseSettings(raw: string | null): Settings {
       if (Number.isFinite(volume)) result.volumes[key] = clamp(volume);
     }
     if (validAlertSeconds(s.yanusAlertSeconds)) result.yanusAlertSeconds = s.yanusAlertSeconds;
+    if (s.huntMode === 'experience' || s.huntMode === 'mana' || s.huntMode === 'cooldown') result.huntMode = s.huntMode;
+    else if (result.regions.buff) result.huntMode = 'cooldown';
+    for (const mode of ['experience', 'mana'] as const) {
+      if (validRegion(s.huntRegions?.[mode])) result.huntRegions[mode] = s.huntRegions[mode];
+      if (validAlertSeconds(s.huntDelays?.[mode])) result.huntDelays[mode] = s.huntDelays[mode];
+    }
     if (validBuffMinNumber(s.buffMinNumber)) result.buffMinNumber = s.buffMinNumber;
     if (validBuffAlertDelaySeconds(s.buffAlertDelaySeconds)) result.buffAlertDelaySeconds = s.buffAlertDelaySeconds;
   } catch { /* Invalid saved data falls back to safe defaults. */ }

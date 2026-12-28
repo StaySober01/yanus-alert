@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from '
 import { REGION_KEYS, regionFromPoints, type ManualRegionKey, type Point, type Region, type RegionKey } from '../domain/regions';
 import { anchoredView, FULL_VIEW, MAX_ZOOM, projectRegion, sourcePoint, zoomAt } from './previewZoom';
 
-export const regionNames = { yanus: '솔 야누스', rune: '미니맵', buff: '버프' };
+export const regionNames = { yanus: '솔 야누스', rune: '미니맵', buff: '사냥 멈춤' };
 const CENTER = { x: 0.5, y: 0.5 };
 const ZOOM_STEP = 1.25;
 
