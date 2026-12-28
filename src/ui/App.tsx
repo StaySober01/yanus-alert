@@ -75,74 +75,22 @@ export default function App() {
     <main>
       {message && <div className="message" role="status">{message}<button onClick={() => setMessage('')} aria-label="메시지 닫기">×</button></div>}
       <div className="layout">
-        <div className="main-column">
-          <section className="panel">
-            <div className="panel-title">
-              <h2>01 <span>화면 연결</span></h2>
-              <span className={`status ${stream ? 'live' : ''}`}>{stream ? '● 공유 중' : imageUrl ? '이미지 테스트 · 무음' : '대기 중'}</span>
-            </div>
-            <div className="toolbar"><button className="primary" disabled={pending || !!stream} onClick={start}>{pending ? '화면 선택 중…' : '화면 공유 시작'}</button><button disabled={!stream && !pending} onClick={stop}>중지</button><label className={`file-button ${pending ? 'disabled' : ''}`}>이미지로 테스트<input type="file" accept="image/png,image/jpeg,image/webp" disabled={pending} onChange={e => {
-              const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
-              if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) { setMessage('20MB 이하의 PNG, JPEG, WebP 이미지를 선택해 주세요.'); return; }
-              stop(); setMessage(''); setImageUrl(URL.createObjectURL(file));
-            }} /></label>{imageUrl && <button onClick={() => setImageUrl(null)}>이미지 닫기</button>}</div>
-            <Preview stream={stream} imageUrl={imageUrl} size={sourceSize} onSizeChange={setSourceSize} regions={displayRegions}
-              dragTarget={dragTarget} onCancel={() => setDragTarget(null)} onSelect={select}
-              onError={report} enabled={settings.enabled} yanusAlertSeconds={settings.yanusAlertSeconds}
-              buffMinNumber={settings.buffMinNumber} buffAlertDelaySeconds={settings.buffAlertDelaySeconds}
-              onDetection={setYanus} onRuneDetection={setRune} onBuffDetection={setBuff} onAlert={alert} onRuneAlert={runeAlert} />
-          </section>
-          <section className="panel">
-            <h2>03 <span>감지 및 알림</span></h2>
-            {REGION_KEYS.map(kind => <section key={kind} className={`alert-row ${kind}`} aria-labelledby={`alert-${kind}`}>
-              <div>
-                <div className="detector">
-                  <div>
-                    <h3 id={`alert-${kind}`}><span className="dot" />{labels[kind]}</h3>
-                    <p>{settings.enabled[kind] ? detectorText[kind] : '사용 안 함'}</p>
-                  </div>
-                  <input type="checkbox" role="switch" aria-label={`${labels[kind]} 감지 사용 설정`} checked={settings.enabled[kind]} onChange={e => {
-                    const enabled = e.target.checked;
-                    if (!enabled) audio.current.stop(kind);
-                    setSettings(s => ({ ...s, enabled: { ...s.enabled, [kind]: enabled } }));
-                  }} />
-                </div>
-                {kind === 'yanus' && <label className="volume">야누스 알림 시점 <span>남은 {settings.yanusAlertSeconds}초</span>
-                  <input aria-label="야누스 알림 시점 (초)" type="range" min="1" max="120" step="1" value={settings.yanusAlertSeconds}
-                    onChange={e => setSettings(s => ({ ...s, yanusAlertSeconds: Number(e.target.value) }))} />
-                </label>}
-                {kind === 'buff' && <div className="buff-settings">
-                  <BuffSettingField kind="minimum" current={settings.buffMinNumber}
-                    onApply={minimum => setSettings(s => ({ ...s, buffMinNumber: minimum }))} />
-                  <BuffSettingField kind="delay" current={settings.buffAlertDelaySeconds}
-                    onApply={seconds => setSettings(s => ({ ...s, buffAlertDelaySeconds: seconds }))} />
-                </div>}
-              </div>
-              <div className="sound-choice">
-                <label>알림음
-                  <select aria-label={`${SOUND_NAMES[kind]} 알림음 선택`} value={settings.sounds[kind]} onChange={e => {
-                    const soundId = e.target.value;
-                    audio.current.stop(kind);
-                    setSettings(s => ({ ...s, sounds: { ...s.sounds, [kind]: soundId } }));
-                  }}>{ALERT_SOUNDS.filter(sound => sound.kind === kind).map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}</select>
-                </label>
-                <label className="volume">음량
-                  <span>{settings.volumes[kind] === 0 ? '0% · 음소거' : `${Math.round(settings.volumes[kind] * 100)}%`}</span>
-                  <input type="range" aria-label={`${SOUND_NAMES[kind]} 알림 음량`} min="0" max="100" step="5"
-                    value={Math.round(settings.volumes[kind] * 100)} onChange={e => {
-                      const volume = e.currentTarget.valueAsNumber / 100;
-                      setSettings(s => ({ ...s, volumes: { ...s.volumes, [kind]: volume } }));
-                    }} />
-                </label>
-                <button aria-label={`${SOUND_NAMES[kind]} 알림음 테스트`} disabled={settings.volumes[kind] === 0} onClick={() => {
-                  audio.current.stop(kind);
-                  void audio.current.test(kind, settings.sounds[kind])
-                    .catch(error => setMessage(error instanceof Error ? error.message : '오디오를 재생하지 못했습니다. 브라우저 음소거 설정을 확인해 주세요.'));
-                }}>♫ 알림음 테스트</button>
-              </div>
-            </section>)}
-          </section>
-        </div>
+        <section className="panel capture-panel">
+          <div className="panel-title">
+            <h2>01 <span>화면 연결</span></h2>
+            <span className={`status ${stream ? 'live' : ''}`}>{stream ? '● 공유 중' : imageUrl ? '이미지 테스트 · 무음' : '대기 중'}</span>
+          </div>
+          <div className="toolbar"><button className="primary" disabled={pending || !!stream} onClick={start}>{pending ? '화면 선택 중…' : '화면 공유 시작'}</button><button disabled={!stream && !pending} onClick={stop}>중지</button><label className={`file-button ${pending ? 'disabled' : ''}`}>이미지로 테스트<input type="file" accept="image/png,image/jpeg,image/webp" disabled={pending} onChange={e => {
+            const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+            if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) { setMessage('20MB 이하의 PNG, JPEG, WebP 이미지를 선택해 주세요.'); return; }
+            stop(); setMessage(''); setImageUrl(URL.createObjectURL(file));
+          }} /></label>{imageUrl && <button onClick={() => setImageUrl(null)}>이미지 닫기</button>}</div>
+          <Preview stream={stream} imageUrl={imageUrl} size={sourceSize} onSizeChange={setSourceSize} regions={displayRegions}
+            dragTarget={dragTarget} onCancel={() => setDragTarget(null)} onSelect={select}
+            onError={report} enabled={settings.enabled} yanusAlertSeconds={settings.yanusAlertSeconds}
+            buffMinNumber={settings.buffMinNumber} buffAlertDelaySeconds={settings.buffAlertDelaySeconds}
+            onDetection={setYanus} onRuneDetection={setRune} onBuffDetection={setBuff} onAlert={alert} onRuneAlert={runeAlert} />
+        </section>
         <aside className="panel">
           <div className="panel-title"><h2>02 <span>관심 영역</span></h2><span className={saved ? 'save' : 'unsaved'}>{saved ? '자동 저장됨' : '저장 실패'}</span></div>
           {!saved && <p role="alert">브라우저 저장 공간을 사용할 수 없습니다. 새로고침하면 설정이 사라질 수 있습니다.</p>}
@@ -157,6 +105,56 @@ export default function App() {
               onDraw={() => setDragTarget(dragTarget === kind ? null : kind)} />)}
           </section>)}
         </aside>
+        <section className="panel alerts-panel">
+          <h2>03 <span>감지 및 알림</span></h2>
+          {REGION_KEYS.map(kind => <section key={kind} className={`alert-row ${kind}`} aria-labelledby={`alert-${kind}`}>
+            <div>
+              <div className="detector">
+                <div>
+                  <h3 id={`alert-${kind}`}><span className="dot" />{labels[kind]}</h3>
+                  <p>{settings.enabled[kind] ? detectorText[kind] : '사용 안 함'}</p>
+                </div>
+                <input type="checkbox" role="switch" aria-label={`${labels[kind]} 감지 사용 설정`} checked={settings.enabled[kind]} onChange={e => {
+                  const enabled = e.target.checked;
+                  if (!enabled) audio.current.stop(kind);
+                  setSettings(s => ({ ...s, enabled: { ...s.enabled, [kind]: enabled } }));
+                }} />
+              </div>
+              {kind === 'yanus' && <label className="volume">야누스 알림 시점 <span>남은 {settings.yanusAlertSeconds}초</span>
+                <input aria-label="야누스 알림 시점 (초)" type="range" min="1" max="120" step="1" value={settings.yanusAlertSeconds}
+                  onChange={e => setSettings(s => ({ ...s, yanusAlertSeconds: Number(e.target.value) }))} />
+              </label>}
+              {kind === 'buff' && <div className="buff-settings">
+                <BuffSettingField kind="minimum" current={settings.buffMinNumber}
+                  onApply={minimum => setSettings(s => ({ ...s, buffMinNumber: minimum }))} />
+                <BuffSettingField kind="delay" current={settings.buffAlertDelaySeconds}
+                  onApply={seconds => setSettings(s => ({ ...s, buffAlertDelaySeconds: seconds }))} />
+              </div>}
+            </div>
+            <div className="sound-choice">
+              <label>알림음
+                <select aria-label={`${SOUND_NAMES[kind]} 알림음 선택`} value={settings.sounds[kind]} onChange={e => {
+                  const soundId = e.target.value;
+                  audio.current.stop(kind);
+                  setSettings(s => ({ ...s, sounds: { ...s.sounds, [kind]: soundId } }));
+                }}>{ALERT_SOUNDS.filter(sound => sound.kind === kind).map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}</select>
+              </label>
+              <label className="volume">음량
+                <span>{settings.volumes[kind] === 0 ? '0% · 음소거' : `${Math.round(settings.volumes[kind] * 100)}%`}</span>
+                <input type="range" aria-label={`${SOUND_NAMES[kind]} 알림 음량`} min="0" max="100" step="5"
+                  value={Math.round(settings.volumes[kind] * 100)} onChange={e => {
+                    const volume = e.currentTarget.valueAsNumber / 100;
+                    setSettings(s => ({ ...s, volumes: { ...s.volumes, [kind]: volume } }));
+                  }} />
+              </label>
+              <button aria-label={`${SOUND_NAMES[kind]} 알림음 테스트`} disabled={settings.volumes[kind] === 0} onClick={() => {
+                audio.current.stop(kind);
+                void audio.current.test(kind, settings.sounds[kind])
+                  .catch(error => setMessage(error instanceof Error ? error.message : '오디오를 재생하지 못했습니다. 브라우저 음소거 설정을 확인해 주세요.'));
+              }}>♫ 알림음 테스트</button>
+            </div>
+          </section>)}
+        </section>
       </div>
     </main>
   </div>;

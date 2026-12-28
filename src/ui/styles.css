@@ -18,8 +18,9 @@ h1 { margin: 0; }
 p { font-size: 13px; line-height: 1.7; color: #9aa6b9; margin: 8px 0; }
 h2 { font-size: 12px; font-weight: 500; color: #d8ab6c; margin: 0; display: flex; gap: 12px; align-items: center; }
 h2 span { font-size: 16px; font-weight: 600; color: #e5e8f0; }
-.layout { display: grid; align-items: start; grid-template-columns: minmax(0,1fr) 340px; gap: 20px; }
-.main-column { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; }
+.capture-panel { display: flex; flex-direction: column; }
+.alerts-panel { grid-column: 1 / -1; }
 .panel { background: #151c27; border: 1px solid #2b3442; border-radius: 12px; padding: 22px; }
 .panel-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .status { font-size: 11px; background: #252e3b; border-radius: 5px; color: #9ca9bb; padding: 6px 9px; white-space: nowrap; }
@@ -30,8 +31,9 @@ h2 span { font-size: 16px; font-weight: 600; color: #e5e8f0; }
 .file-button { position: relative; margin-left: auto; overflow: hidden; }
 .file-button input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 
+.preview-viewport { display: flex; flex-direction: column; flex: 1 0 auto; scroll-margin-block: 16px; }
 .preview-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; color: #a0aabd; font-size: 11px; margin-bottom: 10px; }
-.preview-well { min-height: 280px; background: #0a0f17; border: 1px solid #293342; border-radius: 8px; display: flex; align-items: center; overflow: hidden; }
+.preview-well { flex: 1 0 auto; min-height: 280px; background: #0a0f17; border: 1px solid #293342; border-radius: 8px; display: flex; align-items: center; overflow: hidden; }
 .empty { width: 100%; aspect-ratio: 16/9; display: grid; place-content: center; justify-items: center; gap: 14px; color: #94a2b7; font-size: 14px; }
 .empty svg { color: #657389; }
 .frame { position: relative; width: 100%; line-height: 0; overflow: hidden; }
@@ -118,7 +120,6 @@ html:has(.guide[open]) { overflow: hidden; }
 .guide dt.buff { color: #96e4cc; }
 .guide dd { margin: 0; }
 
-.preview-viewport { scroll-margin-block: 16px; }
 .region-info img { width: 29px; height: 32px; image-rendering: pixelated; }
 .region.yanus span { top: 100%; margin-top: 2px; }
 .resolution { margin-left: auto; font-variant-numeric: tabular-nums; }
