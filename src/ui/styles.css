@@ -136,6 +136,7 @@ html:has(.guide[open]) { overflow: hidden; }
 .region.buff span { background: #80dfbf; }
 .region.buff { border-color: #80dfbf; background: #80dfbf15; }
 .region.buff span { top: 100%; margin-top: 2px; }
+.region.buff.auto span { top: auto; bottom: 100%; margin: 0 0 2px; left: 50%; transform: translateX(-50%); }
 .crop.buff { max-height: 72px; border-color: #426d64; }
 .buff-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 14px; align-items: start; }
 .buff-setting { display: grid; gap: 6px; font-size: 12px; color: #a4b0c2; }

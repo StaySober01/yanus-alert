@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HuntSession } from './HuntSession';
 import { huntSample } from './huntImage';
+import { automaticHuntRegion, huntSearchRegion } from './huntRegion';
 import { HuntTracker, type ProgressMode } from '../domain/HuntTracker';
+import { pixelRegion, validRegion } from '../domain/regions';
 
-const region = { x: 0.45, y: 0.95, width: 0.1, height: 0.02 };
+const size = { width: 1920, height: 1080 };
 
 function crop(width: number, height: number, color: (x: number, y: number) => number[]) {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -27,14 +29,15 @@ function setup(mode: ProgressMode, image: ImageData, live = true) {
   const input = { image: image as ImageData | null };
   const source = { read: vi.fn(() => input.image && { image: input.image, timestampMs: performance.now() }) };
   const publish = vi.fn(), alert = vi.fn();
-  const session = new HuntSession(source, region, mode, live, 2, publish, alert);
+  const session = new HuntSession(source, size, mode, live, 2, publish, alert);
   session.start();
   return { input, source, publish, alert, session };
 }
 
 it('waits for sustained EXP digit changes, ignores edge noise and only alerts once per stop', () => {
   const { input, source, publish, alert, session } = setup('experience', exp(0));
-  expect(source.read).toHaveBeenCalledWith(region);
+  expect(source.read).toHaveBeenNthCalledWith(1, huntSearchRegion(size));
+  expect(source.read).toHaveBeenNthCalledWith(2, publish.mock.lastCall?.[0].region);
   input.image = exp(0, 164);
   vi.advanceTimersByTime(3000);
   input.image = exp(1);
@@ -107,6 +110,13 @@ it('reads a three-place EXP percentage and omits it when the percent sign is cro
   expect(huntSample(image(34), 'experience')).toMatchObject({ kind: 'experience', percent: undefined });
 });
 
+it('distinguishes small EXP digits blended with the yellow bar from an empty bar', () => {
+  const bar = (digits: boolean) => crop(140, 9, (x, y) =>
+    digits && x % 5 === 1 && y > 2 && y < 7 ? [205, 216, 105] : [217, 243, 0]);
+  expect(huntSample(bar(true), 'experience')?.kind).toBe('experience');
+  expect(huntSample(bar(false), 'experience')).toBeNull();
+});
+
 it('does not compare digit values to pixel widths or cancel an armed timer when the MP display changes', () => {
   const tracker = new HuntTracker();
   const mp = (value: number) => ({ kind: 'mana' as const, value, maximum: 2000 });
@@ -162,8 +172,62 @@ it('applies delay changes and cancels pending checks on stop', () => {
 it('keeps a still image silent and does not poll it', () => {
   const { source, publish, alert, session } = setup('experience', exp(0), false);
   vi.advanceTimersByTime(4000);
-  expect(source.read).toHaveBeenCalledOnce();
+  expect(source.read).toHaveBeenCalledTimes(2); // Locate the HUD once, then sample the selected row.
   expect(publish.mock.lastCall?.[0]).toMatchObject({ state: 'observing', tracking: undefined });
   expect(alert).not.toHaveBeenCalled();
+  session.stop();
+});
+
+it.each([
+  [1920, 1080, 1], [2560, 1440, 1], [3440, 1440, 1.5], [1201, 681, 0.625], [3840, 2160, 2],
+])('keeps EXP and MP separate at %i × %i with a %f scale HUD', (width, height, scale) => {
+  const frame = { width, height };
+  const search = pixelRegion(huntSearchRegion(frame), width, height);
+  const hud = crop(search.width, search.height, (x, y) => {
+    const bottom = (search.height - y - 0.5) / scale;
+    if (Math.abs(x - search.width / 2) > 96 * scale) return dark;
+    if (Math.abs(bottom - 48) < 8.5) return [230, 60, 120];
+    if (Math.abs(bottom - 27) < 8.5) return [40, 165, 220];
+    return dark;
+  });
+  const region = (mode: ProgressMode) => {
+    const r = automaticHuntRegion(frame, mode, hud);
+    expect(validRegion(r)).toBe(true);
+    const px = pixelRegion(r, width, height);
+    expect(Math.abs(px.x + px.width / 2 - width / 2)).toBeLessThanOrEqual(0.5);
+    expect(px.width).toBeGreaterThanOrEqual(192 * scale);
+    return px;
+  };
+  const exp = region('experience'), mp = region('mana');
+  expect(exp.y + exp.height).toBe(height);
+  expect(exp.height).toBeGreaterThanOrEqual(11 * scale);
+  expect(mp.y + mp.height).toBeLessThanOrEqual(exp.y);
+  expect(height - mp.y).toBeLessThan(42 * scale); // HP digits stay above the crop.
+  expect(height - mp.y).toBeGreaterThanOrEqual(32 * scale);
+  expect(height - mp.y - mp.height).toBeLessThanOrEqual(21 * scale);
+});
+
+it('locates native MP without a pink HP bar and falls back to screen scale without either gauge', () => {
+  const frame = { width: 3840, height: 2160 };
+  const locate = (hud: ImageData) => pixelRegion(automaticHuntRegion(frame, 'mana', hud), frame.width, frame.height);
+  const mpOnly = crop(192, 160, (_, y) => y >= 124 && y < 141 ? [40, 165, 220] : dark);
+  expect(locate(mpOnly)).toEqual({ x: 1815, y: 2122, width: 210, height: 22 });
+  expect(locate(crop(192, 160, () => dark))).toEqual({ x: 1710, y: 2084, width: 420, height: 44 });
+});
+
+it('retries after the stream becomes ready and keeps using the published crop', () => {
+  const { source, input, publish, session } = setup('experience', exp(0));
+  input.image = null;
+  vi.advanceTimersByTime(400);
+  expect(publish.mock.lastCall?.[0].state).toBe('unreadable');
+  input.image = exp(1);
+  vi.advanceTimersByTime(200);
+  expect(source.read).toHaveBeenCalledWith(huntSearchRegion(size));
+  const { region } = publish.mock.lastCall?.[0];
+  expect(pixelRegion(region, size.width, size.height)).toEqual({ x: 848, y: 1066, width: 224, height: 14 });
+  source.read.mockClear();
+  vi.advanceTimersByTime(1000);
+  expect(source.read).toHaveBeenCalledTimes(5);
+  expect(source.read).toHaveBeenLastCalledWith(region);
   session.stop();
 });

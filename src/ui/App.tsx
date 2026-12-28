@@ -10,17 +10,11 @@ import { AlertAudio } from '../audio/AlertAudio';
 import { loadSettings, saveSettings } from '../settings/storage';
 import { REGION_KEYS, sameRegion, validRegion, type ManualRegionKey, type Region } from '../domain/regions';
 import { Preview } from './Preview';
-import { regionNames } from './PreviewViewport';
-import { alertCategories } from './alertCategories';
+import { alertCategories, huntModes, regionNames } from './alertCategories';
 import solYanusIcon from './sol-yanus.png';
 import { UsageGuide } from './UsageGuide';
 import { IDLE_YANUS, type YanusStatus } from '../analysis/YanusSession';
 const labels = { yanus: '솔 야누스 : 새벽', rune: '미니맵 룬', buff: '사냥 멈춤 알림' };
-const huntModes = {
-  experience: { name: '경험치 변화', target: '경험치 숫자' },
-  mana: { name: '마나 소모', target: 'MP 숫자와 막대' },
-  cooldown: { name: '쿨타임 변화', target: '쿨타임 아이콘' },
-};
 export default function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -36,7 +30,7 @@ export default function App() {
   const [buff, setBuff] = useState<BuffStatus>(IDLE_BUFF);
   const [hunt, setHunt] = useState<HuntStatus>(IDLE_HUNT);
   const { huntMode } = settings;
-  const huntRegion = huntMode === 'cooldown' ? settings.regions.buff : settings.huntRegions[huntMode];
+  const huntRegion = huntMode === 'cooldown' ? settings.regions.buff : hunt.region;
   const displayRegions = useMemo(() => ({ ...settings.regions, yanus: yanus.region, buff: huntRegion }),
     [yanus.region, settings.regions, huntRegion]);
   const capture = useRef(new ScreenCapture());
@@ -68,14 +62,11 @@ export default function App() {
   }
   function stop() { capture.current.stop(); audio.current.stop(); setStream(null); }
   function select(kind: ManualRegionKey, region: Region | null) {
+    if (kind === 'buff' && huntMode !== 'cooldown') return;
     if (dragTarget === kind) setDragTarget(null);
     setMessage('');
     if (kind === 'rune' && rune.state !== 'cooldown' && sameRegion(settings.regions.rune, region, sourceSize)) return;
     audio.current.stop(kind);
-    if (kind === 'buff' && huntMode !== 'cooldown') {
-      setSettings(s => ({ ...s, huntRegions: { ...s.huntRegions, [huntMode]: region } }));
-      return;
-    }
     setSettings(s => ({ ...s, regions: { ...s.regions, [kind]: region } }));
   }
   function changeHuntMode(mode: HuntMode) {
@@ -93,7 +84,8 @@ export default function App() {
   const detectorText = {
     yanus: yanusText(yanus),
     rune: settings.regions.rune ? runeText(rune) : '영역 미지정',
-    buff: !huntRegion ? '영역 미지정' : huntMode === 'cooldown' ? buffText(buff, settings.buffMinNumber) : huntText(hunt, huntMode),
+    buff: huntMode !== 'cooldown' ? huntText(hunt, huntMode)
+      : huntRegion ? buffText(buff, settings.buffMinNumber) : '영역 미지정',
   };
   return <div className="app">
     <header>
@@ -128,9 +120,14 @@ export default function App() {
             {kinds.map(kind => kind === 'yanus' ? <div className="region-info" key={kind}>
               <img src={solYanusIcon} alt="솔 야누스 아이콘" />
               <strong>{labels.yanus}</strong><span>오른쪽 위 자동 탐색</span>
-            </div> : <RegionFields key={kind + (kind === 'buff' ? huntMode : '') + JSON.stringify(displayRegions[kind])}
-              kind={kind} region={displayRegions[kind]} onSave={select}
-              target={kind === 'buff' ? huntModes[huntMode].target : undefined}
+            </div> : kind === 'buff' && huntMode !== 'cooldown' ? <div key={kind} className="region-fields buff">
+              <div className="region-info">
+                <span className="dot" /><strong>{labels.buff}</strong><span>하단 중앙 자동 탐색</span>
+              </div>
+              {modeSelector}
+            </div> : <RegionFields key={kind + JSON.stringify(settings.regions[kind])}
+              kind={kind} region={settings.regions[kind]} onSave={select}
+              target={kind === 'buff' ? huntModes.cooldown.target : undefined}
               ready={sourceSize.width > 0 && sourceSize.height > 0} drawing={dragTarget === kind}
               onDraw={() => setDragTarget(dragTarget === kind ? null : kind)}>
               {kind === 'buff' && modeSelector}
@@ -235,7 +232,7 @@ function BuffSettingField({ kind, current, onApply }: {
 }
 function huntText({ state, error, sample, tracking }: HuntStatus, mode: ProgressMode) {
   if (state === 'error') return error;
-  if (state === 'unreadable') return `${huntModes[mode].target} 영역을 확인해 주세요.`;
+  if (state === 'unreadable') return `하단 중앙에서 ${huntModes[mode].target} 미검출`;
   if (!sample) return '화면 입력 대기';
   let value = '';
   if (sample.kind === 'experience' && sample.percent) value = `경험치 ${sample.percent}% · `;

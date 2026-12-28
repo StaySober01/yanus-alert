@@ -99,7 +99,8 @@ export function huntSample(frame: Pixels, mode: ProgressMode): HuntSample | null
       const r = data[4 * i], g = data[4 * i + 1], b = data[4 * i + 2];
       if (mode === 'experience') {
         // A middle band keeps compression noise from toggling a digit's edge.
-        const light = Math.min(r, g, b + 55);
+        // In downscaled captures the white text blends into the yellow EXP bar.
+        const light = Math.min(r, g, b + (height <= 10 ? 85 : 55));
         mask[i] = light > 180 ? 2 : light < 140 ? 0 : 1;
         if (mask[i] === 2) ink++;
       } else if (r >= 148 && g >= 182 && b >= 168) mask[i] = 1;

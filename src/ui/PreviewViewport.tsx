@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { REGION_KEYS, regionFromPoints, type ManualRegionKey, type Point, type Region, type RegionKey } from '../domain/regions';
 import { anchoredView, FULL_VIEW, MAX_ZOOM, projectRegion, sourcePoint, zoomAt } from './previewZoom';
+import { regionLabel, regionNames } from './alertCategories';
+import type { HuntMode } from '../domain/HuntTracker';
 
-export const regionNames = { yanus: '솔 야누스', rune: '미니맵', buff: '사냥 멈춤' };
 const CENTER = { x: 0.5, y: 0.5 };
 const ZOOM_STEP = 1.25;
 
@@ -14,6 +15,7 @@ export interface RegionSelection {
 
 interface Props extends RegionSelection {
   size: { width: number; height: number };
+  huntMode: HuntMode;
   regions: Record<RegionKey, Region | null>;
   onError: (message: string) => void;
   children: ReactNode;
@@ -24,7 +26,7 @@ function relativePoint(element: HTMLElement, event: { clientX: number; clientY: 
   return { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height };
 }
 
-export function PreviewViewport({ size, regions, dragTarget, onSelect, onCancel, onError, children }: Props) {
+export function PreviewViewport({ size, regions, huntMode, dragTarget, onSelect, onCancel, onError, children }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{ pointerId: number; anchor: Point; pan: boolean } | null>(null);
@@ -122,8 +124,9 @@ export function PreviewViewport({ size, regions, dragTarget, onSelect, onCancel,
           onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
           {REGION_KEYS.map(key => {
             const region = regions[key];
-            return region && <div key={key} className={`region ${key}`} style={box(region)}>
-              <span>{regionNames[key]}{key === 'yanus' ? ' · 자동' : ''}</span>
+            const { name, automatic } = regionLabel(key, huntMode);
+            return region && <div key={key} className={`region ${key}${automatic ? ' auto' : ''}`} style={box(region)}>
+              <span>{name}{automatic ? ' · 자동' : ''}</span>
             </div>;
           })}
           {draft && dragTarget && <div className={`region draft ${dragTarget}`} style={box(draft)} />}

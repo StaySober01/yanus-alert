@@ -7,7 +7,8 @@ import { pixelRegion, REGION_KEYS, type FrameSize, type Region, type RegionKey }
 import type { Playback } from '../audio/AlertAudio';
 import { CanvasFrameSource } from '../capture/CanvasFrameSource';
 import { IDLE_YANUS, YanusSession, type YanusStatus } from '../analysis/YanusSession';
-import { PreviewViewport, regionNames, type RegionSelection } from './PreviewViewport';
+import { PreviewViewport, type RegionSelection } from './PreviewViewport';
+import { regionLabel } from './alertCategories';
 interface Props extends RegionSelection {
   stream: MediaStream | null;
   imageUrl: string | null;
@@ -36,7 +37,7 @@ export function Preview({
   const video = useRef<HTMLVideoElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const crops = useRef<Partial<Record<RegionKey, HTMLCanvasElement | null>>>({});
-  const ready = size.width > 0;
+  const ready = size.width > 0 && size.height > 0;
   const yanusSession = useRef<YanusSession | null>(null);
   const alertSeconds = useRef(yanusAlertSeconds);
   alertSeconds.current = yanusAlertSeconds;
@@ -73,16 +74,16 @@ export function Preview({
   }, [stream, imageUrl, ready, enabled.buff, regions.buff, huntMode, onBuffDetection, onAlert]);
   useEffect(() => {
     const source = stream ? video.current : imageUrl ? image.current : null;
-    if (huntMode === 'cooldown' || !enabled.buff || !regions.buff || !source || !ready) {
+    if (huntMode === 'cooldown' || !enabled.buff || !source || !ready) {
       onHuntDetection(IDLE_HUNT);
       return;
     }
-    const session = new HuntSession(new CanvasFrameSource(source), regions.buff, huntMode, !!stream,
+    const session = new HuntSession(new CanvasFrameSource(source), size, huntMode, !!stream,
       huntDelay.current, onHuntDetection, () => onAlert('buff'));
     huntSession.current = session;
     session.start();
     return () => { session.stop(); huntSession.current = null; };
-  }, [stream, imageUrl, ready, size.width, size.height, enabled.buff, regions.buff, huntMode, onHuntDetection, onAlert]);
+  }, [stream, imageUrl, ready, size.width, size.height, enabled.buff, huntMode, onHuntDetection, onAlert]);
   useEffect(() => {
     onSizeChange({ width: 0, height: 0 });
     const v = video.current;
@@ -125,7 +126,7 @@ export function Preview({
     if (stream) { const timer = window.setInterval(draw, 250); return () => clearInterval(timer); }
   }, [stream, imageUrl, regions, size]);
   return <>
-    <PreviewViewport key={imageUrl ?? (stream ? 'live' : 'idle')} size={size}
+    <PreviewViewport key={imageUrl ?? (stream ? 'live' : 'idle')} size={size} huntMode={huntMode}
       regions={regions} dragTarget={dragTarget} onSelect={onSelect} onCancel={onCancel} onError={onError}>
       {stream ? <video ref={video} muted playsInline onResize={event => {
         const v = event.currentTarget;
@@ -135,10 +136,13 @@ export function Preview({
         onError={() => onError('이미지를 읽을 수 없습니다. PNG 또는 JPEG 파일을 선택해 주세요.')} /> : null}
     </PreviewViewport>
     {ready && REGION_KEYS.some(key => regions[key]) && <div className="crop-row">
-      {REGION_KEYS.map(key => regions[key] && <div key={key}>
-        <strong>{regionNames[key]} · {key === 'yanus' ? '자동 탐색 영역' : '선택 영역'}</strong>
-        <canvas ref={canvas => { crops.current[key] = canvas; }} className={`crop ${key}`} width="1" height="1" />
-      </div>)}
+      {REGION_KEYS.map(key => {
+        const { name, automatic } = regionLabel(key, huntMode);
+        return regions[key] && <div key={key}>
+          <strong>{name} · {automatic ? '자동 탐색 영역' : '선택 영역'}</strong>
+          <canvas ref={canvas => { crops.current[key] = canvas; }} className={`crop ${key}`} width="1" height="1" />
+        </div>;
+      })}
     </div>}
   </>;
 }

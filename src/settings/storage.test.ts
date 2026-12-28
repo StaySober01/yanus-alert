@@ -8,14 +8,16 @@ it('moves an existing buff into cooldown mode without losing its region, setting
   expect(parseSettings(JSON.stringify(old))).toMatchObject({ ...old, huntMode: 'cooldown' });
 });
 
-it('stores three separate crops and per-mode delays and validates new settings', () => {
+it('ignores legacy EXP and MP crops while preserving cooldown coordinates, mode and delays', () => {
   const buff = { x: 0.6, y: 0.1, width: 0.04, height: 0.05 };
   const huntRegions = { experience: { ...buff, y: 0.9 }, mana: { ...buff, y: 0.8 } };
-  const saved = { version: 1, regions: { buff }, huntMode: 'mana', huntRegions, huntDelays: { experience: 15, mana: 3 } };
-  expect(parseSettings(JSON.stringify(saved))).toMatchObject(saved);
-  expect(parseSettings(JSON.stringify({ version: 1, huntRegions: { mana: { ...buff, x: 1 } },
+  const saved = { version: 1, regions: { buff }, huntMode: 'mana', huntDelays: { experience: 15, mana: 3 } };
+  const restored = parseSettings(JSON.stringify({ ...saved, huntRegions }));
+  expect(restored).toMatchObject(saved);
+  expect(restored).not.toHaveProperty('huntRegions');
+  expect(parseSettings(JSON.stringify({ version: 1,
     huntDelays: { mana: -1, experience: 123 }, huntMode: 'invalid' }))).toMatchObject({
-    huntMode: 'experience', huntRegions: { experience: null, mana: null }, huntDelays: { experience: 10, mana: 5 },
+    huntMode: 'experience', huntDelays: { experience: 10, mana: 5 },
   });
 });
 it('restores separate beep choices and rejects a beep ID from another detector', () => {
