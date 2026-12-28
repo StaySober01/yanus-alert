@@ -29,7 +29,16 @@ beforeEach(()=>{
 afterEach(()=>vi.unstubAllGlobals());
 it('marks the existing Japanese voices without relabeling the buff effect or beeps', () => {
   expect(ALERT_SOUNDS.filter(s => s.label.startsWith('(일본어) ')).map(s => s.id).sort())
-    .toEqual(['rune', 'yanus', 'yanus-disappearing']);
+    .toEqual(['booster-ending', 'rune', 'yanus', 'yanus-disappearing']);
+});
+it('plays the selected Japanese booster clip for previews and expiration alerts', async () => {
+  const audio = new AlertAudio();
+  await audio.test('booster', 'booster-ending');
+  expect(fetch).toHaveBeenCalledWith(`${import.meta.env.BASE_URL}audio/booster-ending.mp3`);
+  expect((await audio.play('booster', 'booster-ending')).state).toBe('started');
+  expect(context.created).toHaveLength(2);
+  expect(fetch).toHaveBeenCalledOnce();
+  audio.close();
 });
 it('previews every beep for all detectors without fetching files or duplicating buffers', async () => {
   const audio = new AlertAudio();

@@ -14,6 +14,7 @@ export const DEFAULT_CLIPS = {
 export const ALERT_SOUNDS: readonly AlertSound[] = [
   ...Object.values(DEFAULT_CLIPS),
   { id: 'yanus-disappearing', kind: 'yanus', label: '(일본어) 야누스가 사라져', file: 'audio/yanus-disappearing.mp3' },
+  { id: 'booster-ending', kind: 'booster', label: '(일본어) 부스터 꺼져가요', file: 'audio/booster-ending.mp3' },
   ...REGION_KEYS.flatMap(kind => BEEPS.map(beep => ({ kind, id: `${kind}-${beep.id}`, label: beep.label, beep }))),
 ];
 export const DEFAULT_SOUNDS: Record<AlertKind, string> = {
