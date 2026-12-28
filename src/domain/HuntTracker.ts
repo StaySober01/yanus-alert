@@ -2,7 +2,7 @@ export const HUNT_MODES = ['experience', 'mana', 'cooldown'] as const;
 export type HuntMode = typeof HUNT_MODES[number];
 export type ProgressMode = Exclude<HuntMode, 'cooldown'>;
 export type HuntSample =
-  | { kind: 'experience'; mask: Uint8Array; ink: number; percent?: string }
+  | { kind: 'experience'; mask: Uint8Array; ink: number; percent?: string; value?: bigint }
   | { kind: 'mana' | 'bar'; value: number; maximum: number };
 
 export interface HuntTracking {
@@ -14,6 +14,7 @@ export interface HuntTracking {
 function compare(previous: HuntSample, sample: HuntSample) {
   if (previous.kind === 'experience' && sample.kind === 'experience') {
     if (previous.mask.length !== sample.mask.length) return 'reset';
+    if (sample.value !== undefined && sample.value === previous.value) return 'same';
     let delta = 0;
     for (let i = 0; i < previous.mask.length; i++) {
       if (Math.abs(previous.mask[i] - sample.mask[i]) === 2) delta++;

@@ -79,20 +79,57 @@ it('uses decreases in MP and does not rearm or extend the deadline on recovery',
   session.stop();
 });
 
+// 10 / 20 in the game's MP font.
+const mpText = [
+  '.#...###.....#...###...###.',
+  '##..#...#....#..#...#.#...#',
+  '.#..#...#....#..#...#.#...#',
+  '.#..#...#...#.......#.#...#',
+  '.#..#...#...#......#..#...#',
+  '.#..#...#...#.....#...#...#',
+  '.#..#...#..#.....#....#...#',
+  '.#..#...#..#....#.....#...#',
+  '.#...###...#....#####..###.',
+];
+
 it('recognizes the current and maximum MP separately at native size', () => {
-  const text = [
-    '.#...###.....#...###...###.',
-    '##..#...#....#..#...#.#...#',
-    '.#..#...#....#..#...#.#...#',
-    '.#..#...#...#.......#.#...#',
-    '.#..#...#...#......#..#...#',
-    '.#..#...#...#.....#...#...#',
-    '.#..#...#..#.....#....#...#',
-    '.#..#...#..#....#.....#...#',
-    '.#...###...#....#####..###.',
-  ];
-  const image = crop(40, 11, (x,y) => text[y - 1]?.[x] === '#' ? white : dark);
+  const image = crop(40, 11, (x,y) => mpText[y - 1]?.[x] === '#' ? white : dark);
   expect(huntSample(image, 'mana')).toEqual({ kind: 'mana', value: 10, maximum: 20 });
+});
+
+it.each([
+  // Game width, height, UI scale, horizontal gauge offset, left/right/bottom padding.
+  [1024, 768, 1, 5, 3, 3, 3],
+  [1280, 720, 1, -38, 3, 1, 2],
+  [1366, 768, 1, 5, 28, 5, 37],
+  [1920, 1200, 1, 5, 0, 18, 23],
+  [2560, 1440, 2, -76, 13, 5, 29],
+  [2560, 1600, 2, -71, 5, 12, 0],
+])('locates offset MP independently of window padding at %i × %i', (w,h,scale,offset,left,right,bottom) => {
+  const width = w + left + right, height = h + bottom + 1;
+  const frame = { width, height };
+  const search = pixelRegion(huntSearchRegion(frame), width, height);
+  const pixel = (x: number, y: number) => {
+    const dx = Math.floor((x - left - w / 2 - offset) / scale);
+    const dy = Math.floor((y - height + bottom) / scale) + 26;
+    if (Math.abs(dx) > 98) return white;
+    if (Math.abs(dy + 21) <= 8) return [230, 60, 120];
+    if (Math.abs(dy) > 8) return dark;
+    if (mpText[dy + 4]?.[dx + 13] === '#') return white;
+    if (dx === 5) return [210, 248, 249]; // cyan highlight across the digits
+    return dx < 5 ? [40, 165, 220] : dark;
+  };
+  const hud = crop(search.width, search.height, (x,y) => pixel(x + search.x, y + search.y));
+  const box = pixelRegion(automaticHuntRegion(frame, 'mana', hud), width, height);
+  expect(box.width).toBe(210 * scale);
+  expect(Math.abs(box.x + box.width / 2 - (left + w / 2 + offset))).toBeLessThanOrEqual(4 * scale);
+  const image = crop(box.width, box.height, (x,y) => pixel(x + box.x, y + box.y));
+  expect(huntSample(image, 'mana')).toEqual({ kind: 'mana', value: 10, maximum: 20 });
+});
+
+it('does not report blue hotkeys covering the MP digits as mana', () => {
+  const image = crop(210, 22, (x, y) => x < 50 || (x + y) % 4 ? [40, 165, 220] : white);
+  expect(huntSample(image, 'mana')).toBeNull();
 });
 
 it('reads a three-place EXP percentage and omits it when the percent sign is cropped out', () => {

@@ -305,6 +305,12 @@ function huntText({ state, error, sample, tracking }: HuntStatus, mode: Progress
   if (state === 'error') return error;
   if (state === 'unreadable') return `하단 중앙에서 ${huntModes[mode].target} 미검출`;
   if (!sample) return '화면 입력 대기';
+  if (!tracking && sample.kind === 'experience' && sample.value !== undefined) {
+    return `경험치 ${sample.value.toLocaleString('ko-KR')} (${sample.percent}%)`;
+  }
+  if (!tracking && sample.kind === 'mana') {
+    return `MP ${sample.value.toLocaleString('ko-KR')} / ${sample.maximum.toLocaleString('ko-KR')}`;
+  }
   let value = '';
   if (sample.kind === 'experience' && sample.percent) value = `경험치 ${sample.percent}% · `;
   if (sample.kind === 'mana') value = `MP ${sample.value.toLocaleString()} · `;
