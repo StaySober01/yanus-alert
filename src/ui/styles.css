@@ -11,7 +11,8 @@ button:focus-visible, input:focus-visible, a:focus-visible, .file-button:focus-w
 
 header { height: 76px; border-bottom: 1px solid #252c38; display: flex; align-items: center; justify-content: space-between; padding: 0 max(28px,calc((100% - 1344px)/2)); }
 .brand { display: flex; gap: 12px; align-items: center; color: inherit; text-decoration: none; font-size: 21px; font-weight: 700; letter-spacing: -.5px; }
-.logo { display: grid; place-items: center; background: #e4ae64; color: #211a12; width: 40px; height: 40px; border-radius: 12px; font-size: 24px; }
+.logo, .region-info img { flex-shrink: 0; aspect-ratio: 1; object-fit: cover; object-position: center; }
+.logo { width: 40px; }
 
 main { max-width: 1400px; margin: auto; padding: 24px 28px; }
 h1 { margin: 0; }
@@ -52,6 +53,7 @@ h2 span { font-size: 16px; font-weight: 600; color: #e5e8f0; }
 .save { font-size: 10px; color: #93bba6; }
 .unsaved { font-size: 10px; color: #f5a594; }
 .region-info { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 16px; }
+.region-info img { width: 32px; }
 .region-info > span:last-child { margin-left: auto; color: #a4b0c2; font-size: 11px; }
 .region-info + .region-fields { margin-top: 16px; border-top: 1px solid #2b3442; }
 .region-fields.rune, .drawing.rune, .alert-row.rune { --accent: #d6b9ff; --tint: #362b48; }
@@ -120,7 +122,6 @@ html:has(.guide[open]) { overflow: hidden; }
 .guide dt.buff { color: #96e4cc; }
 .guide dd { margin: 0; }
 
-.region-info img { width: 29px; height: 32px; image-rendering: pixelated; }
 .region.yanus span { top: 100%; margin-top: 2px; }
 .resolution { margin-left: auto; font-variant-numeric: tabular-nums; }
 .zoom-controls { display: flex; gap: 4px; align-items: center; }
@@ -149,7 +150,7 @@ html:has(.guide[open]) { overflow: hidden; }
 @media (max-width: 600px) {
   header { padding: 0 16px; height: 68px; }
   .brand { font-size: 18px; gap: 8px; }
-  .logo { width: 34px; height: 34px; font-size: 21px; border-radius: 10px; }
+  .logo { width: 34px; }
   .guide-button { padding: 9px 10px; }
   .guide-content { padding: 18px; }
   .guide dl > div { grid-template-columns: 1fr; gap: 4px; }

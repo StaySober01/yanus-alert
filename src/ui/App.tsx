@@ -10,6 +10,7 @@ import { REGION_KEYS, sameRegion, validRegion, type ManualRegionKey, type Region
 import { Preview } from './Preview';
 import { regionNames } from './PreviewViewport';
 import { alertCategories } from './alertCategories';
+import solYanusIcon from './sol-yanus.png';
 import { UsageGuide } from './UsageGuide';
 import { IDLE_YANUS, type YanusStatus } from '../analysis/YanusSession';
 const labels = { yanus: '솔 야누스 : 새벽', rune: '미니맵 룬', buff: '버프 종료' };
@@ -69,7 +70,7 @@ export default function App() {
   };
   return <div className="app">
     <header>
-      <h1><a className="brand" href="./"><span className="logo" aria-hidden="true">Y</span>Yanus Alert</a></h1>
+      <h1><a className="brand" href="./"><img className="logo" src={solYanusIcon} alt="" />Yanus Alert</a></h1>
       <UsageGuide />
     </header>
     <main>
@@ -97,7 +98,7 @@ export default function App() {
           {alertCategories.map(({ id, title, kinds }) => <section key={id} aria-labelledby={`regions-${id}`}>
             <h3 className="category-title" id={`regions-${id}`}>{title}</h3>
             {kinds.map(kind => kind === 'yanus' ? <div className="region-info" key={kind}>
-              <img src={`${import.meta.env.BASE_URL}templates/sol-yanus.png`} alt="솔 야누스 기준 아이콘" />
+              <img src={solYanusIcon} alt="솔 야누스 아이콘" />
               <strong>{labels.yanus}</strong><span>오른쪽 위 자동 탐색</span>
             </div> : <RegionFields key={kind + JSON.stringify(settings.regions[kind])}
               kind={kind} region={settings.regions[kind]} onSave={select}
