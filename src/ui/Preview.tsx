@@ -1,19 +1,17 @@
 import { RuneSession, IDLE_RUNE, type RuneStatus } from '../analysis/RuneSession';
 import { BuffSession, IDLE_BUFF, type BuffStatus } from '../analysis/BuffSession';
 import { useEffect, useRef } from 'react';
-import type { FrameSize, Region, RegionKey } from '../domain/regions';
+import { pixelRegion, REGION_KEYS, type FrameSize, type Region, type RegionKey } from '../domain/regions';
 import type { Playback } from '../audio/AlertAudio';
 import { CanvasFrameSource } from '../capture/CanvasFrameSource';
 import { IDLE_YANUS, YanusSession, type YanusStatus } from '../analysis/YanusSession';
-import { PreviewViewport, regionNames } from './PreviewViewport';
-interface Props {
+import { PreviewViewport, regionNames, type RegionSelection } from './PreviewViewport';
+interface Props extends RegionSelection {
   stream: MediaStream | null;
   imageUrl: string | null;
   size: FrameSize;
   onSizeChange: (size: FrameSize) => void;
   regions: Record<RegionKey, Region | null>;
-  active: RegionKey;
-  onSelect: (region: Region) => void;
   onError: (message: string) => void;
   enabled: Record<RegionKey, boolean>;
   yanusAlertSeconds: number;
@@ -26,12 +24,12 @@ interface Props {
   onRuneAlert: (signal: AbortSignal) => Promise<Playback>;
 }
 export function Preview({
-  stream, imageUrl, size, onSizeChange, regions, active, onSelect, onError, enabled, yanusAlertSeconds,
+  stream, imageUrl, size, onSizeChange, regions, dragTarget, onSelect, onCancel, onError, enabled, yanusAlertSeconds,
   buffMinNumber, buffAlertDelaySeconds, onDetection, onAlert, onRuneAlert, onRuneDetection, onBuffDetection,
 }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const image = useRef<HTMLImageElement>(null);
-  const crop = useRef<HTMLCanvasElement>(null);
+  const crops = useRef<Partial<Record<RegionKey, HTMLCanvasElement | null>>>({});
   const ready = size.width > 0;
   const yanusSession = useRef<YanusSession | null>(null);
   const alertSeconds = useRef(yanusAlertSeconds);
@@ -80,24 +78,31 @@ export function Preview({
   }, [stream, imageUrl, ready, enabled.yanus, onDetection, onAlert]);
   useEffect(() => {
     const source = stream ? video.current : image.current;
-    const canvas = crop.current;
-    const context = canvas?.getContext('2d');
-    if (!canvas || !context) return;
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    if (!source || !size.width || !regions[active]) return;
-    const frames = new CanvasFrameSource(source);
+    if (!source || !size.width || !size.height || (source instanceof HTMLImageElement && !source.naturalWidth)) return;
+    const visible = REGION_KEYS.filter(key => regions[key]);
+    if (!visible.length) return;
     const draw = () => {
-      const frame = frames.read(regions[active]!);
-      if (!frame) return;
-      canvas.width = frame.image.width; canvas.height = frame.image.height;
-      context.putImageData(frame.image, 0, 0);
+      if (source instanceof HTMLVideoElement && source.readyState < 2) return;
+      for (const key of visible) {
+        const canvas = crops.current[key];
+        const region = regions[key];
+        if (!canvas || !region) continue;
+        const { x, y, width, height } = pixelRegion(region, size.width, size.height);
+        // Only thumbnails are scaled. Detection still reads the original pixels.
+        const scale = Math.min(1, 320 / width, 180 / height);
+        const w = Math.max(1, Math.round(width * scale));
+        const h = Math.max(1, Math.round(height * scale));
+        if (canvas.width !== w) canvas.width = w;
+        if (canvas.height !== h) canvas.height = h;
+        canvas.getContext('2d')?.drawImage(source, x, y, width, height, 0, 0, w, h);
+      }
     };
     draw();
     if (stream) { const timer = window.setInterval(draw, 250); return () => clearInterval(timer); }
-  }, [stream, imageUrl, regions, active, size]);
+  }, [stream, imageUrl, regions, size]);
   return <>
     <PreviewViewport key={imageUrl ?? (stream ? 'live' : 'idle')} size={size}
-      regions={regions} active={active} onSelect={onSelect} onError={onError}>
+      regions={regions} dragTarget={dragTarget} onSelect={onSelect} onCancel={onCancel} onError={onError}>
       {stream ? <video ref={video} muted playsInline onResize={event => {
         const v = event.currentTarget;
         onSizeChange({ width: v.videoWidth, height: v.videoHeight });
@@ -105,9 +110,11 @@ export function Preview({
         onLoad={event => onSizeChange({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
         onError={() => onError('이미지를 읽을 수 없습니다. PNG 또는 JPEG 파일을 선택해 주세요.')} /> : null}
     </PreviewViewport>
-    {ready && regions[active] && <div className="crop-row">
-      <strong>{regionNames[active]} · {active === 'yanus' ? '자동 탐색 영역' : '선택 영역'}</strong>
-      <canvas ref={crop} className={`crop ${active}`} width="1" height="1" />
+    {ready && REGION_KEYS.some(key => regions[key]) && <div className="crop-row">
+      {REGION_KEYS.map(key => regions[key] && <div key={key}>
+        <strong>{regionNames[key]} · {key === 'yanus' ? '자동 탐색 영역' : '선택 영역'}</strong>
+        <canvas ref={canvas => { crops.current[key] = canvas; }} className={`crop ${key}`} width="1" height="1" />
+      </div>)}
     </div>}
   </>;
 }

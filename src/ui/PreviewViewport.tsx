@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { REGION_KEYS, regionFromPoints, type Point, type Region, type RegionKey } from '../domain/regions';
+import { REGION_KEYS, regionFromPoints, type ManualRegionKey, type Point, type Region, type RegionKey } from '../domain/regions';
 import { anchoredView, FULL_VIEW, MAX_ZOOM, projectRegion, sourcePoint, zoomAt } from './previewZoom';
 
 export const regionNames = { yanus: '솔 야누스', rune: '미니맵', buff: '버프' };
 const CENTER = { x: 0.5, y: 0.5 };
 const ZOOM_STEP = 1.25;
 
-interface Props {
+export interface RegionSelection {
+  dragTarget: ManualRegionKey | null;
+  onSelect: (kind: ManualRegionKey, region: Region) => void;
+  onCancel: () => void;
+}
+
+interface Props extends RegionSelection {
   size: { width: number; height: number };
   regions: Record<RegionKey, Region | null>;
-  active: RegionKey;
-  onSelect: (region: Region) => void;
   onError: (message: string) => void;
   children: ReactNode;
 }
@@ -20,8 +24,9 @@ function relativePoint(element: HTMLElement, event: { clientX: number; clientY: 
   return { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height };
 }
 
-export function PreviewViewport({ size, regions, active, onSelect, onError, children }: Props) {
+export function PreviewViewport({ size, regions, dragTarget, onSelect, onCancel, onError, children }: Props) {
   const frame = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{ pointerId: number; anchor: Point; pan: boolean } | null>(null);
   const [view, setView] = useState(FULL_VIEW);
   const [draft, setDraft] = useState<Region | null>(null);
@@ -33,7 +38,10 @@ export function PreviewViewport({ size, regions, active, onSelect, onError, chil
     setDraft(null);
     setPanning(false);
   }
-  useEffect(cancelDrag, [active, size]);
+  useEffect(cancelDrag, [dragTarget, size]);
+  useEffect(() => {
+    if (dragTarget) viewport.current?.scrollIntoView({ block: 'nearest' });
+  }, [dragTarget]);
   useEffect(() => {
     const element = frame.current;
     if (!element || !ready) return;
@@ -53,7 +61,7 @@ export function PreviewViewport({ size, regions, active, onSelect, onError, chil
 
   function beginDrag(event: PointerEvent<HTMLDivElement>) {
     if (drag.current || (event.button !== 0 && event.button !== 1)) return;
-    const pan = event.button === 1 || event.shiftKey || active === 'yanus';
+    const pan = event.button === 1 || event.shiftKey || !dragTarget;
     if (pan && view.scale === 1) return;
     event.preventDefault();
     const anchor = sourcePoint(view, relativePoint(event.currentTarget, event));
@@ -68,10 +76,10 @@ export function PreviewViewport({ size, regions, active, onSelect, onError, chil
     const pointer = relativePoint(event.currentTarget, event);
     if (gesture.pan) {
       setView(anchoredView(view.scale, gesture.anchor, pointer));
-    } else {
+    } else if (dragTarget) {
       const region = regionFromPoints(gesture.anchor, sourcePoint(view, pointer));
       if (!finish) setDraft(region);
-      else if (region.width * size.width >= 4 && region.height * size.height >= 4) onSelect(region);
+      else if (region.width * size.width >= 4 && region.height * size.height >= 4) onSelect(dragTarget, region);
       else onError('영역의 가로와 세로를 각각 원본 기준 4픽셀 이상으로 지정해 주세요.');
     }
     if (finish) cancelDrag();
@@ -82,10 +90,13 @@ export function PreviewViewport({ size, regions, active, onSelect, onError, chil
     return { left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.width * 100}%`, height: `${r.height * 100}%` };
   }
   const zoomed = view.scale > 1;
-  return <>
+  return <div ref={viewport} className="preview-viewport">
     {ready && <div className="preview-heading">
-      <span>미리보기</span>
-      <span>{size.width} × {size.height}</span>
+      {dragTarget ? <button type="button" className={`drawing ${dragTarget}`} onClick={onCancel}
+        aria-label={`${regionNames[dragTarget]} 영역 지정 취소`}>
+        {regionNames[dragTarget]} 영역 지정 중 ×
+      </button> : <span>미리보기</span>}
+      <span className="resolution">{size.width} × {size.height}</span>
       <div className="zoom-controls" role="group" aria-label="미리보기 배율">
         <button type="button" aria-label="미리보기 축소" disabled={!zoomed} onClick={() => setView(v => zoomAt(v, CENTER, 1 / ZOOM_STEP))}>−</button>
         <span>{Math.round(view.scale * 100)}%</span>
@@ -104,9 +115,9 @@ export function PreviewViewport({ size, regions, active, onSelect, onError, chil
         <div className="preview-media" style={{ transform: `scale(${view.scale}) translate(${-view.x * 100}%, ${-view.y * 100}%)` }}>
           {children}
         </div>
-        {ready && <div className={`selection ${active === 'yanus' ? 'auto-selection' : ''}`}
-          style={{ cursor: panning ? 'grabbing' : zoomed && active === 'yanus' ? 'grab' : undefined }}
-          aria-label={active === 'yanus' ? '솔 야누스 자동 탐색 결과' : `${regionNames[active]} 영역을 드래그하여 선택`}
+        {ready && <div className="selection"
+          style={{ cursor: panning ? 'grabbing' : dragTarget ? 'crosshair' : zoomed ? 'grab' : 'default' }}
+          aria-label={dragTarget ? `${regionNames[dragTarget]} 영역을 드래그하여 선택` : '관심 영역 미리보기'}
           onPointerDown={beginDrag} onPointerMove={event => updateDrag(event, false)} onPointerUp={event => updateDrag(event, true)}
           onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
           {REGION_KEYS.map(key => {
@@ -115,9 +126,9 @@ export function PreviewViewport({ size, regions, active, onSelect, onError, chil
               <span>{regionNames[key]}{key === 'yanus' ? ' · 자동' : ''}</span>
             </div>;
           })}
-          {draft && <div className={`region draft ${active}`} style={box(draft)} />}
+          {draft && dragTarget && <div className={`region draft ${dragTarget}`} style={box(draft)} />}
         </div>}
       </div>}
     </div>
-  </>;
+  </div>;
 }

@@ -1,5 +1,6 @@
 export const REGION_KEYS = ['yanus', 'rune', 'buff'] as const;
 export type RegionKey = typeof REGION_KEYS[number];
+export type ManualRegionKey = Exclude<RegionKey, 'yanus'>;
 export interface Point { x: number; y: number }
 export interface Region extends Point { width: number; height: number }
 export interface FrameSize { width: number; height: number }

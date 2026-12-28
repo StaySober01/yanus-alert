@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScreenCapture } from '../capture/ScreenCapture';
 import { AlertAudio } from '../audio/AlertAudio';
 import { loadSettings, saveSettings } from '../settings/storage';
-import { REGION_KEYS, sameRegion, validRegion, type Region, type RegionKey } from '../domain/regions';
+import { REGION_KEYS, sameRegion, validRegion, type ManualRegionKey, type Region } from '../domain/regions';
 import { Preview } from './Preview';
 import { regionNames } from './PreviewViewport';
 import { alertCategories } from './alertCategories';
@@ -18,7 +18,8 @@ export default function App() {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [sourceSize, setSourceSize] = useState({ width: 0, height: 0 });
-  const [active, setActive] = useState<RegionKey>('yanus');
+  const [dragTarget, setDragTarget] = useState<ManualRegionKey | null>(null);
+  useEffect(() => setDragTarget(null), [stream, imageUrl]);
   const [rune, setRune] = useState<RuneStatus>(IDLE_RUNE);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
@@ -54,11 +55,12 @@ export default function App() {
     } finally { if (alive.current) setPending(false); }
   }
   function stop() { capture.current.stop(); audio.current.stop(); setStream(null); }
-  function select(region: Region | null) {
-    if (active === 'rune' && rune.state !== 'cooldown' && sameRegion(settings.regions.rune, region, sourceSize)) return;
-    audio.current.stop(active);
-    setSettings(s => ({ ...s, regions: { ...s.regions, [active]: region } }));
+  function select(kind: ManualRegionKey, region: Region | null) {
+    if (dragTarget === kind) setDragTarget(null);
     setMessage('');
+    if (kind === 'rune' && rune.state !== 'cooldown' && sameRegion(settings.regions.rune, region, sourceSize)) return;
+    audio.current.stop(kind);
+    setSettings(s => ({ ...s, regions: { ...s.regions, [kind]: region } }));
   }
   const detectorText = {
     yanus: yanusText(yanus),
@@ -84,8 +86,9 @@ export default function App() {
               if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024) { setMessage('20MB 이하의 PNG, JPEG, WebP 이미지를 선택해 주세요.'); return; }
               stop(); setMessage(''); setImageUrl(URL.createObjectURL(file));
             }} /></label>{imageUrl && <button onClick={() => setImageUrl(null)}>이미지 닫기</button>}</div>
-            <Preview stream={stream} imageUrl={imageUrl} size={sourceSize} onSizeChange={setSourceSize} regions={displayRegions} active={active}
-              onSelect={select} onError={report} enabled={settings.enabled} yanusAlertSeconds={settings.yanusAlertSeconds}
+            <Preview stream={stream} imageUrl={imageUrl} size={sourceSize} onSizeChange={setSourceSize} regions={displayRegions}
+              dragTarget={dragTarget} onCancel={() => setDragTarget(null)} onSelect={select}
+              onError={report} enabled={settings.enabled} yanusAlertSeconds={settings.yanusAlertSeconds}
               buffMinNumber={settings.buffMinNumber} buffAlertDelaySeconds={settings.buffAlertDelaySeconds}
               onDetection={setYanus} onRuneDetection={setRune} onBuffDetection={setBuff} onAlert={alert} onRuneAlert={runeAlert} />
           </section>
@@ -146,28 +149,16 @@ export default function App() {
         <aside className="panel">
           <div className="panel-title"><h2>02 <span>관심 영역</span></h2><span className={saved ? 'save' : 'unsaved'}>{saved ? '자동 저장됨' : '저장 실패'}</span></div>
           {!saved && <p role="alert">브라우저 저장 공간을 사용할 수 없습니다. 새로고침하면 설정이 사라질 수 있습니다.</p>}
-          <div className="region-categories">
-            {alertCategories.map(({ id, title, kinds }) => <div key={id} role="group" aria-labelledby={`regions-${id}`}>
-              <h3 id={`regions-${id}`}>{title}</h3>
-              <div className="tabs">
-                {kinds.map(key => <button key={key} aria-pressed={active === key}
-                  className={active === key ? `selected ${key}` : ''} onClick={() => setActive(key)}>
-                  {regionNames[key]}
-                </button>)}
-              </div>
-            </div>)}
-          </div>
-          {active === 'yanus' ? <div className="region-info">
-            <img src={`${import.meta.env.BASE_URL}templates/sol-yanus.png`} alt="솔 야누스 기준 아이콘" />
-            <strong>{labels.yanus}</strong><span>오른쪽 위 자동 탐색</span>
-          </div> : <>
-            <div className="region-info">
-              <span className={`dot ${active}`} /><strong>{labels[active]}</strong>
-              <span>{settings.regions[active] ? '지정 완료' : '미지정'}</span>
-            </div>
-            <RegionFields key={active + JSON.stringify(settings.regions[active])} region={settings.regions[active]} onSave={select} />
-            <button className="subtle" disabled={!settings.regions[active]} onClick={() => select(null)}>이 영역 초기화</button>
-          </>}
+          {alertCategories.map(({ id, title, kinds }) => <section key={id} aria-labelledby={`regions-${id}`}>
+            <h3 className="category-title" id={`regions-${id}`}>{title}</h3>
+            {kinds.map(kind => kind === 'yanus' ? <div className="region-info" key={kind}>
+              <img src={`${import.meta.env.BASE_URL}templates/sol-yanus.png`} alt="솔 야누스 기준 아이콘" />
+              <strong>{labels.yanus}</strong><span>오른쪽 위 자동 탐색</span>
+            </div> : <RegionFields key={kind + JSON.stringify(settings.regions[kind])}
+              kind={kind} region={settings.regions[kind]} onSave={select}
+              ready={sourceSize.width > 0 && sourceSize.height > 0} drawing={dragTarget === kind}
+              onDraw={() => setDragTarget(dragTarget === kind ? null : kind)} />)}
+          </section>)}
         </aside>
       </div>
     </main>
@@ -258,8 +249,41 @@ function yanusText({ state, tracking, reading, error }: YanusStatus): string {
     case 'error': return error ?? '탐색 중 오류가 발생했습니다.';
   }
 }
-function RegionFields({ region, onSave }: { region: Region | null; onSave: (r: Region) => void }) {
+function RegionFields({ kind, region, onSave, ready, drawing, onDraw }: {
+  kind: ManualRegionKey;
+  region: Region | null;
+  onSave: (kind: ManualRegionKey, region: Region | null) => void;
+  ready: boolean;
+  drawing: boolean;
+  onDraw: () => void;
+}) {
+  const name = regionNames[kind];
   const [values, setValues] = useState(() => ({ x: (region?.x ?? 0) * 100, y: (region?.y ?? 0) * 100, width: (region?.width ?? 0) * 100, height: (region?.height ?? 0) * 100 }));
   const r = { x: values.x / 100, y: values.y / 100, width: values.width / 100, height: values.height / 100 };
-  return <form onSubmit={e => { e.preventDefault(); if (validRegion(r)) onSave(r); }}><div className="coordinates">{(['x', 'y', 'width', 'height'] as const).map((key, i) => <label key={key}>{['X (%)', 'Y (%)', '너비 (%)', '높이 (%)'][i]}<input type="number" min="0" max="100" step="any" required value={Number.isFinite(values[key]) ? Number(values[key].toFixed(4)) : ''} onChange={e => setValues(s => ({ ...s, [key]: e.target.valueAsNumber }))} /></label>)}</div><button className="subtle" disabled={!validRegion(r)}>좌표 적용</button></form>;
+  return <form className={`region-fields ${kind}`} aria-label={`${name} 영역`}
+    onSubmit={e => { e.preventDefault(); if (validRegion(r)) onSave(kind, r); }}>
+    <div className="region-info">
+      <span className={`dot ${kind}`} /><strong>{labels[kind]}</strong>
+      <span>{drawing ? '지정 중' : region ? '지정 완료' : '미지정'}</span>
+    </div>
+    <button type="button" className="draw-region" disabled={!ready} aria-pressed={drawing}
+      aria-label={`${name} ${drawing ? '지정 취소' : '드래그로 지정'}`} onClick={onDraw}>
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+        <path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5M7 10h6m-3-3v6" />
+      </svg>
+      {drawing ? '지정 취소' : '드래그로 지정'}
+    </button>
+    <div className="coordinates">
+      {(['x', 'y', 'width', 'height'] as const).map((key, i) => <label key={key}>
+        {['X (%)', 'Y (%)', '너비 (%)', '높이 (%)'][i]}
+        <input type="number" min="0" max="100" step="any" required
+          value={Number.isFinite(values[key]) ? Number(values[key].toFixed(4)) : ''}
+          onChange={e => setValues(s => ({ ...s, [key]: e.target.valueAsNumber }))} />
+      </label>)}
+    </div>
+    <div className="region-actions">
+      <button type="submit" disabled={!validRegion(r)}>좌표 적용</button>
+      <button type="button" disabled={!region} onClick={() => onSave(kind, null)}>이 영역 초기화</button>
+    </div>
+  </form>;
 }

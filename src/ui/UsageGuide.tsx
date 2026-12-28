@@ -4,8 +4,8 @@ import { alertCategories } from './alertCategories';
 
 const instructions: Record<AlertKind, { name: string; text: string }> = {
   yanus: { name: '솔 야누스', text: '화면 오른쪽 위에서 자동으로 찾습니다. 남은 시간이 설정값 이하가 되면 한 번 알립니다.' },
-  rune: { name: '미니맵 룬', text: '미니맵 탭을 선택하고 미리보기에서 지도 전체를 드래그하세요. 룬 알림이 끝나면 5분간 탐색을 멈춥니다.' },
-  buff: { name: '버프 종료', text: '버프 탭에서 노란 숫자가 가운데 오도록 아이콘 하나를 드래그하세요. 기준 이상의 숫자를 감지한 뒤 설정한 시간 동안 숫자가 보이지 않으면 알립니다.' },
+  rune: { name: '미니맵 룬', text: '미리보기에서 지도 전체를 드래그하세요. 룬 알림이 끝나면 5분간 탐색을 멈춥니다.' },
+  buff: { name: '버프 종료', text: '노란 숫자가 가운데 오도록 아이콘 하나를 드래그하세요. 기준 이상의 숫자를 감지한 뒤 설정한 시간 동안 숫자가 보이지 않으면 알립니다.' },
 };
 
 export function UsageGuide() {
@@ -28,6 +28,7 @@ export function UsageGuide() {
           <button type="button" className="guide-close" aria-label="이용방법 닫기" onClick={() => dialog.current?.close()}>×</button>
         </div>
         <p><strong>화면 공유 시작</strong>을 눌러 게임 창이나 모니터를 선택하세요.</p>
+        <p><strong>관심 영역</strong>에서 미니맵이나 버프의 <strong>드래그로 지정</strong>을 누르세요.</p>
         <p><strong>감지 및 알림</strong>에서 원하는 항목을 켜고 <strong>알림음 및 음량</strong>을 설정하세요.</p>
         {alertCategories.map(({ id, title, kinds }) => <section key={id}>
           <h3 className="category-title">{title}</h3>
