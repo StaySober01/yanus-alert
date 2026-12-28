@@ -105,6 +105,9 @@ export function Preview({
         onLoad={event => onSizeChange({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
         onError={() => onError('이미지를 읽을 수 없습니다. PNG 또는 JPEG 파일을 선택해 주세요.')} /> : null}
     </PreviewViewport>
-    <div className="crop-row"><div><strong>{active === 'yanus' ? '자동 탐색 영역 확인' : '선택 영역 확인'}</strong><p>{regionNames[active]} · {regions[active] ? size.width ? '원본 프레임에서 추출한 영역' : '저장된 영역 · 화면 입력 대기' : active === 'yanus' ? '현재 확정된 탐색 위치가 없습니다.' : '아직 영역을 지정하지 않았습니다.'}</p></div><canvas ref={crop} className={regions[active] && size.width ? `crop ${active}` : 'crop hidden'} width="1" height="1" /></div>
+    {ready && regions[active] && <div className="crop-row">
+      <strong>{regionNames[active]} · {active === 'yanus' ? '자동 탐색 영역' : '선택 영역'}</strong>
+      <canvas ref={crop} className={`crop ${active}`} width="1" height="1" />
+    </div>}
   </>;
 }

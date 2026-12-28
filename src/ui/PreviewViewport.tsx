@@ -83,21 +83,23 @@ export function PreviewViewport({ size, regions, active, onSelect, onError, chil
   }
   const zoomed = view.scale > 1;
   return <>
-    <div className="preview-heading">
-      <span>공유 화면 미리보기</span>
-      <span>{ready ? `${size.width} × ${size.height}` : '입력 대기'}</span>
-      {ready && <div className="zoom-controls" role="group" aria-label="미리보기 배율">
+    {ready && <div className="preview-heading">
+      <span>미리보기</span>
+      <span>{size.width} × {size.height}</span>
+      <div className="zoom-controls" role="group" aria-label="미리보기 배율">
         <button type="button" aria-label="미리보기 축소" disabled={!zoomed} onClick={() => setView(v => zoomAt(v, CENTER, 1 / ZOOM_STEP))}>−</button>
         <span>{Math.round(view.scale * 100)}%</span>
         <button type="button" aria-label="미리보기 확대" disabled={view.scale >= MAX_ZOOM} onClick={() => setView(v => zoomAt(v, CENTER, ZOOM_STEP))}>+</button>
         <button type="button" disabled={!zoomed} onClick={() => setView(FULL_VIEW)}>전체 보기</button>
-      </div>}
-    </div>
+      </div>
+    </div>}
     <div className="preview-well">
       {!children ? <div className="empty">
-        <span className="screen-icon">▣</span><h2>게임 화면을 연결해 주세요</h2>
-        <p>화면 공유를 시작한 뒤 게임 창이나 모니터를 선택하세요.</p>
-        <small>이미지는 브라우저 내부에서만 처리됩니다.</small>
+        <svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+          <rect x="2" y="3.5" width="20" height="14" rx="2" />
+          <path d="M12 17.5V21m-4 0h8" />
+        </svg>
+        공유 화면 미리보기
       </div> : <div ref={frame} className="frame" style={{ aspectRatio: ready ? `${size.width}/${size.height}` : '16/9' }}>
         <div className="preview-media" style={{ transform: `scale(${view.scale}) translate(${-view.x * 100}%, ${-view.y * 100}%)` }}>
           {children}
@@ -117,6 +119,5 @@ export function PreviewViewport({ size, regions, active, onSelect, onError, chil
         </div>}
       </div>}
     </div>
-    {ready && <div className="zoom-help">휠로 확대·축소 <span>·</span> Shift + 드래그로 이동 <span>·</span> 미니맵과 버프는 드래그로 지정</div>}
   </>;
 }

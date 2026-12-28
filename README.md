@@ -1,4 +1,4 @@
-# Maple Alert
+# Yanus Alert
 
 React + TypeScript + Vite 기반 로컬 알림 도구입니다. 솔 야누스 시간 알림, 미니맵 룬 감지, 직접 지정한 버프의 숫자 소멸 알림을 지원합니다.
 
