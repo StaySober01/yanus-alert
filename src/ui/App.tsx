@@ -13,11 +13,14 @@ import { Preview } from './Preview';
 import { alertCategories, huntModes, regionNames } from './alertCategories';
 import solYanusIcon from './sol-yanus.png';
 import { UsageGuide } from './UsageGuide';
+import { useAccount } from '../account/useAccount';
+import { AccountMenu } from './AccountMenu';
 import { IDLE_YANUS, type YanusStatus } from '../analysis/YanusSession';
 const labels = { yanus: '솔 야누스 : 새벽', rune: '미니맵 룬', buff: '사냥 멈춤 알림' };
 export default function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const account = useAccount(stream);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [sourceSize, setSourceSize] = useState({ width: 0, height: 0 });
   const [dragTarget, setDragTarget] = useState<ManualRegionKey | null>(null);
@@ -90,7 +93,10 @@ export default function App() {
   return <div className="app">
     <header>
       <h1><a className="brand" href="./"><img className="logo" src={solYanusIcon} alt="" />Yanus Alert</a></h1>
-      <UsageGuide />
+      <nav aria-label="사이트 메뉴">
+        <UsageGuide />
+        <AccountMenu account={account} />
+      </nav>
     </header>
     <main>
       {message && <div className="message" role="status">{message}<button onClick={() => setMessage('')} aria-label="메시지 닫기">×</button></div>}
@@ -106,6 +112,7 @@ export default function App() {
             stop(); setMessage(''); setImageUrl(URL.createObjectURL(file));
           }} /></label>{imageUrl && <button onClick={() => setImageUrl(null)}>이미지 닫기</button>}</div>
           <Preview stream={stream} imageUrl={imageUrl} size={sourceSize} onSizeChange={setSourceSize} regions={displayRegions}
+            recordExperience={account.record}
             dragTarget={dragTarget} onCancel={() => setDragTarget(null)} onSelect={select}
             onError={report} enabled={settings.enabled} yanusAlertSeconds={settings.yanusAlertSeconds}
             huntMode={huntMode} huntDelaySeconds={huntMode === 'cooldown' ? 0 : settings.huntDelays[huntMode]} onHuntDetection={setHunt}

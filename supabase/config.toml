@@ -1,0 +1,3 @@
+[functions.register]
+# Guests have no user JWT. The handler verifies the project's publishable key.
+verify_jwt = false

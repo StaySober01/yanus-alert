@@ -13,11 +13,12 @@ const MP_GLYPHS = [
 
 const EXP_GLYPHS = [
   [14,17,17,17,17,17,14], [1,3,1,1,1,1,1], [14,17,1,2,4,8,31],
-  [14,17,1,6,1,17,14], [6,10,10,18,31,2,2], [31,16,16,14,1,17,14],
+  [14,17,1,6,1,17,14], [2,6,10,18,31,2,2], [31,16,16,14,1,17,14],
   [14,17,16,30,17,17,14], [31,1,1,2,2,4,4], [14,17,17,14,17,17,14],
   [14,17,17,15,1,17,14], [0,0,0,0,0,0,1], [33,82,36,8,18,37,66],
-  [3,2,2,2,2,2,3], [3,1,1,1,1,1,3],
+  [3,2,2,2,2,2,3], [3,1,1,1,1,1,3], [0,0,0,0,0,1,2],
 ];
+const EXP_ALPHABET = '0123456789.%[],';
 
 function readGlyph(rows: number[], glyphs: number[][], alphabet: string) {
   let best = 3, symbol = '?';
@@ -58,10 +59,40 @@ function readLine(mask: Uint8Array, width: number, top: number, glyphs: number[]
 function readPercent(mask: Uint8Array, width: number, height: number) {
   for (let top = 0; top <= height - 7; top++) {
     if (!mask.subarray(top * width, (top + 1) * width).includes(2)) continue;
-    const text = readLine(mask, width, top, EXP_GLYPHS, '0123456789.%[]', 2);
+    const text = readLine(mask, width, top, EXP_GLYPHS, EXP_ALPHABET, 2);
     const match = /(?:^|\[)(\d{1,3}\.\d{3})%/.exec(text);
     if (match && Number(match[1]) <= 100) return match[1];
   }
+}
+
+// Only complete HUD lines can affect the account total. A percentage on its
+// own is useful to display but cannot be converted into earned experience.
+export function readExperience({ width, height, data }: Pixels) {
+  if (height < 7 || height > 160 || width < 32 || width > 4096) return null;
+  // A pixel-doubled HUD still contains the same seven-row glyphs.
+  const scale = Math.round(width / 224);
+  if (scale >= 2 && scale <= 3 && height === 14 * scale && width === 224 * scale) {
+    const pixels = new Uint8ClampedArray(224 * 14 * 4);
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 224; x++) {
+      const offset = ((y * scale + Math.floor(scale / 2)) * width + x * scale + Math.floor(scale / 2)) * 4;
+      pixels.set(data.subarray(offset, offset + 4), (y * 224 + x) * 4);
+    }
+    return readExperience({ width: 224, height: 14, data: pixels });
+  }
+  const mask = new Uint8Array(width * height);
+  for (let i = 0; i < mask.length; i++) {
+    // Video chroma subsampling mixes the white strokes with the yellow fill.
+    mask[i] = Number(data[i * 4] >= 200 && data[i * 4 + 1] >= 200 && data[i * 4 + 2] >= 96);
+  }
+  for (let top = 0; top <= height - 7; top++) {
+    if (!mask.subarray(top * width, (top + 1) * width).includes(1)) continue;
+    const text = readLine(mask, width, top, EXP_GLYPHS, EXP_ALPHABET, 1);
+    const match = /^(0|[1-9]\d{0,2}(?:,\d{3}){0,5})\[(\d{1,3})\.(\d{3})%\]$/.exec(text);
+    if (!match) continue;
+    const percent = Number(match[2]) * 1000 + Number(match[3]);
+    if (percent <= 100_000) return { value: BigInt(match[1].replaceAll(',', '')), percent };
+  }
+  return null;
 }
 
 function readNumbers(mask: Uint8Array, width: number, height: number): HuntSample | null {

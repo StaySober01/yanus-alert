@@ -28,6 +28,7 @@ export function UsageGuide() {
           <button type="button" className="guide-close" aria-label="이용방법 닫기" onClick={() => dialog.current?.close()}>×</button>
         </div>
         <p><strong>화면 공유 시작</strong>을 눌러 게임 창이나 모니터를 선택하세요.</p>
+        <p>로그인하고 화면을 공유하면 <strong>마이페이지</strong>에 날짜별 획득 경험치가 기록됩니다. 숫자가 선명한 원본 크기를 권장합니다.</p>
         <p><strong>관심 영역</strong>에서 미니맵과 쿨타임 아이콘만 <strong>드래그로 지정</strong>하세요.</p>
         <p><strong>감지 및 알림</strong>에서 원하는 항목을 켜고 항목별로 알림음과 음량을 설정하세요.</p>
         {alertCategories.map(({ id, title, kinds }) => <section key={id}>

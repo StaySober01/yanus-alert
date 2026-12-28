@@ -1,0 +1,81 @@
+header nav { display: flex; align-items: center; gap: 8px; }
+header .guide-button { margin-right: 10px; }
+.nav-link { background: none; color: #bbc6d6; border: 0; padding: 9px 10px; }
+.nav-link:hover { color: #fff; }
+.my-button { display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; color: #f4cca0; border-color: #625139; background: #2b2622; }
+.my-button:hover { background: #40342a; }
+.my-button i { width: 6px; height: 6px; border-radius: 50%; background: #7bdbac; }
+.my-button .offline { background: #ffab81; }
+html:has(.account-dialog[open]) { overflow: hidden; }
+.account-dialog {
+  width: min(404px, 100% - 28px); max-height: calc(100dvh - 36px); padding: 0;
+  border: 1px solid #354052; border-radius: 16px; background: #151c27; color: #e5e8f0;
+  box-shadow: 0 24px 80px #0008; font-size: 13px; word-break: keep-all;
+}
+.account-dialog::backdrop { background: #060910c9; }
+.account-dialog.profile { width: min(954px, 100% - 28px); }
+.account-content { padding: 24px 28px 26px; }
+.account-content h2 { font-size: 20px; font-weight: 700; color: #edf2fc; }
+.account-content [role=alert] { color: #ffaf9e; }
+.account-content [role=alert] button { margin-left: 10px; padding: 5px 8px; }
+.account-form { display: grid; gap: 16px; margin-top: 12px; }
+.account-form p { margin: 0; }
+.account-form label { display: grid; gap: 7px; font-size: 13px; color: #c1cbd9; }
+.account-form input, .xp-calendar select {
+  min-width: 0; border-radius: 7px; padding: 11px; border: 1px solid #394557; background: #101722; color: #e5e8f0;
+}
+.account-form input:focus, .xp-calendar select:focus { outline: 2px solid #d7ad72; }
+.account-form small { color: #acb7c6; line-height: 1.6; }
+.account-form .primary { padding: 12px; }
+.account-form .nav-link { margin-top: -9px; font-size: 12px; }
+.member { display: flex; align-items: center; gap: 12px; margin: 14px 0 22px; color: #9faec4; }
+.member strong { font-size: 15px; color: #dce6f4; overflow-wrap: anywhere; }
+.member span { line-height: 1.6; }
+.member button { margin-left: auto; flex-shrink: 0; padding: 7px 13px; font-size: 12px; }
+.xp-stats { display: grid; grid-template-columns: 1.25fr 1fr 1.15fr; margin-bottom: 24px; }
+.xp-stats div { display: grid; align-content: start; gap: 8px; padding-left: 24px; border-left: 1px solid #303b4b; }
+.xp-stats div:first-child { border: none; padding-left: 0; }
+.xp-stats span { font-size: 12px; color: #a4b0c2; }
+.xp-stats strong { font-size: 23px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.xp-stats div:first-child strong { color: #8ce1b4; }
+.xp-calendar { border: 1px solid #344052; background: #0e141e; border-radius: 12px; padding: 16px 20px; }
+.xp-calendar h3 { font-size: 14px; margin: 0; }
+.xp-calendar select { padding: 6px 10px; font-size: 12px; }
+.xp-scroll { overflow-x: auto; margin: 12px -4px 10px; padding: 4px; scrollbar-width: thin; scrollbar-color: #415065 #151c27; }
+.xp-grid {
+  display: grid; align-items: center; grid-template-rows: 18px repeat(7,auto); gap: 3px;
+  font-size: 11px; color: #becad8; padding-right: 2px;
+}
+.xp-grid span { white-space: nowrap; width: 0; }
+.xp-calendar [data-level] { display: block; border-radius: 3px; border: none; padding: 0; aspect-ratio: 1; width: 100%; background: #202b39; }
+.xp-calendar [data-level="1"] { background: #104431; }
+.xp-calendar [data-level="2"] { background: #15653d; }
+.xp-calendar [data-level="3"] { background: #219453; }
+.xp-calendar [data-level="4"] { background: #35c76c; }
+.xp-calendar [data-level="5"] { background: #80e995; }
+.xp-grid button:is([aria-pressed=true],:focus-visible,:hover) { outline: 1.5px solid #eaf5ff; outline-offset: 1px; }
+.xp-legend, .xp-legend div, .xp-selection { display: flex; align-items: center; gap: 6px; }
+.xp-legend { justify-content: space-between; flex-wrap: wrap; color: #9baac0; font-size: 11px; }
+.xp-legend i[data-level] { width: 12px; }
+.xp-selection { justify-content: space-between; margin: 18px 2px 0; color: #acbace; flex-wrap: wrap; }
+.xp-selection strong { color: #91e6bf; font-variant-numeric: tabular-nums; font-size: 15px; }
+
+@media (max-width: 650px) {
+  header { flex-wrap: wrap; height: auto; padding: 13px 16px; gap: 10px; }
+  header nav { width: 100%; gap: 2px; justify-content: flex-end; }
+  header .guide-button { margin-right: auto; }
+  header nav button { font-size: 12px; padding: 8px; gap: 4px; }
+  header .my-button { padding: 8px; }
+  .account-content { padding: 16px; }
+  .xp-calendar { padding: 12px; }
+  .xp-stats div { padding-left: 10px; gap: 5px; }
+  .xp-stats strong { font-size: 16px; }
+  .xp-stats span { font-size: 11px; }
+  .member { gap: 8px; flex-wrap: wrap; }
+  .xp-legend { gap: 12px; }
+  .xp-legend div { gap: 4px; }
+}
+@media (max-width: 385px) {
+  header .my-button svg, header .guide-button svg { display: none; }
+  header nav .nav-link { padding-inline: 6px; }
+}

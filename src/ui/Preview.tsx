@@ -9,7 +9,9 @@ import { CanvasFrameSource } from '../capture/CanvasFrameSource';
 import { IDLE_YANUS, YanusSession, type YanusStatus } from '../analysis/YanusSession';
 import { PreviewViewport, type RegionSelection } from './PreviewViewport';
 import { regionLabel } from './alertCategories';
+import { captureExperience, type RecordProgress } from '../analysis/experienceCapture';
 interface Props extends RegionSelection {
+  recordExperience?: RecordProgress;
   stream: MediaStream | null;
   imageUrl: string | null;
   size: FrameSize;
@@ -31,13 +33,17 @@ interface Props extends RegionSelection {
 }
 export function Preview({
   stream, imageUrl, size, onSizeChange, regions, dragTarget, onSelect, onCancel, onError, enabled, yanusAlertSeconds,
-  huntMode, huntDelaySeconds, buffMinNumber, buffAlertDelaySeconds,
+  huntMode, huntDelaySeconds, buffMinNumber, buffAlertDelaySeconds, recordExperience,
   onDetection, onAlert, onRuneAlert, onRuneDetection, onBuffDetection, onHuntDetection,
 }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const crops = useRef<Partial<Record<RegionKey, HTMLCanvasElement | null>>>({});
   const ready = size.width > 0 && size.height > 0;
+  useEffect(() => {
+    if (!recordExperience || !stream || !video.current || !ready) return;
+    return captureExperience(new CanvasFrameSource(video.current), size, recordExperience);
+  }, [recordExperience, stream, ready, size.width, size.height]);
   const yanusSession = useRef<YanusSession | null>(null);
   const alertSeconds = useRef(yanusAlertSeconds);
   alertSeconds.current = yanusAlertSeconds;
