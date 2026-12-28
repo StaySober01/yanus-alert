@@ -29,7 +29,7 @@ export function UsageGuide() {
         </div>
         <p><strong>화면 공유 시작</strong>을 눌러 게임 창이나 모니터를 선택하세요.</p>
         <p><strong>관심 영역</strong>에서 미니맵이나 버프의 <strong>드래그로 지정</strong>을 누르세요.</p>
-        <p><strong>감지 및 알림</strong>에서 원하는 항목을 켜고 <strong>알림음 및 음량</strong>을 설정하세요.</p>
+        <p><strong>감지 및 알림</strong>에서 원하는 항목을 켜고 항목별로 알림음과 음량을 설정하세요.</p>
         {alertCategories.map(({ id, title, kinds }) => <section key={id}>
           <h3 className="category-title">{title}</h3>
           <dl>

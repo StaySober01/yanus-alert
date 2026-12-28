@@ -92,14 +92,13 @@ export default function App() {
               buffMinNumber={settings.buffMinNumber} buffAlertDelaySeconds={settings.buffAlertDelaySeconds}
               onDetection={setYanus} onRuneDetection={setRune} onBuffDetection={setBuff} onAlert={alert} onRuneAlert={runeAlert} />
           </section>
-          <section className="panel alerts-panel">
+          <section className="panel">
             <h2>03 <span>감지 및 알림</span></h2>
-            {alertCategories.map(({ id, title, kinds }) => <section key={id} className="alert-category" aria-labelledby={`alerts-${id}`}>
+            {REGION_KEYS.map(kind => <section key={kind} className={`alert-row ${kind}`} aria-labelledby={`alert-${kind}`}>
               <div>
-                <h3 className="category-title" id={`alerts-${id}`}>{title}</h3>
-                {kinds.map(kind => <div className="detector" key={kind}>
+                <div className="detector">
                   <div>
-                    <strong>{labels[kind]}</strong>
+                    <h3 id={`alert-${kind}`}><span className="dot" />{labels[kind]}</h3>
                     <p>{settings.enabled[kind] ? detectorText[kind] : '사용 안 함'}</p>
                   </div>
                   <input type="checkbox" role="switch" aria-label={`${labels[kind]} 감지 사용 설정`} checked={settings.enabled[kind]} onChange={e => {
@@ -107,42 +106,40 @@ export default function App() {
                     if (!enabled) audio.current.stop(kind);
                     setSettings(s => ({ ...s, enabled: { ...s.enabled, [kind]: enabled } }));
                   }} />
-                </div>)}
-                {id === 'basic' ? <label className="volume">야누스 알림 시점 <span>남은 {settings.yanusAlertSeconds}초</span>
+                </div>
+                {kind === 'yanus' && <label className="volume">야누스 알림 시점 <span>남은 {settings.yanusAlertSeconds}초</span>
                   <input aria-label="야누스 알림 시점 (초)" type="range" min="1" max="120" step="1" value={settings.yanusAlertSeconds}
                     onChange={e => setSettings(s => ({ ...s, yanusAlertSeconds: Number(e.target.value) }))} />
-                </label> : <>
+                </label>}
+                {kind === 'buff' && <div className="buff-settings">
                   <BuffSettingField kind="minimum" current={settings.buffMinNumber}
                     onApply={minimum => setSettings(s => ({ ...s, buffMinNumber: minimum }))} />
                   <BuffSettingField kind="delay" current={settings.buffAlertDelaySeconds}
                     onApply={seconds => setSettings(s => ({ ...s, buffAlertDelaySeconds: seconds }))} />
-                </>}
+                </div>}
               </div>
-              <details className="sound-settings">
-                <summary aria-label={`${title} 알림음 및 음량`}>알림음 및 음량</summary>
-                {kinds.map(kind => <div key={kind} className="sound-choice">
-                  <label>{SOUND_NAMES[kind]} 알림음
-                    <select aria-label={`${SOUND_NAMES[kind]} 알림음 선택`} value={settings.sounds[kind]} onChange={e => {
-                      const soundId = e.target.value;
-                      audio.current.stop(kind);
-                      setSettings(s => ({ ...s, sounds: { ...s.sounds, [kind]: soundId } }));
-                    }}>{ALERT_SOUNDS.filter(sound => sound.kind === kind).map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}</select>
-                  </label>
-                  <label className="volume">{SOUND_NAMES[kind]} 알림 음량
-                    <span>{settings.volumes[kind] === 0 ? '0% · 음소거' : `${Math.round(settings.volumes[kind] * 100)}%`}</span>
-                    <input type="range" aria-label={`${SOUND_NAMES[kind]} 알림 음량`} min="0" max="100" step="5"
-                      value={Math.round(settings.volumes[kind] * 100)} onChange={e => {
-                        const volume = e.currentTarget.valueAsNumber / 100;
-                        setSettings(s => ({ ...s, volumes: { ...s.volumes, [kind]: volume } }));
-                      }} />
-                  </label>
-                  <button className="sound" disabled={settings.volumes[kind] === 0} onClick={() => {
+              <div className="sound-choice">
+                <label>알림음
+                  <select aria-label={`${SOUND_NAMES[kind]} 알림음 선택`} value={settings.sounds[kind]} onChange={e => {
+                    const soundId = e.target.value;
                     audio.current.stop(kind);
-                    void audio.current.test(kind, settings.sounds[kind])
-                      .catch(error => setMessage(error instanceof Error ? error.message : '오디오를 재생하지 못했습니다. 브라우저 음소거 설정을 확인해 주세요.'));
-                  }}>♫ {SOUND_NAMES[kind]} 알림음 테스트</button>
-                </div>)}
-              </details>
+                    setSettings(s => ({ ...s, sounds: { ...s.sounds, [kind]: soundId } }));
+                  }}>{ALERT_SOUNDS.filter(sound => sound.kind === kind).map(sound => <option key={sound.id} value={sound.id}>{sound.label}</option>)}</select>
+                </label>
+                <label className="volume">음량
+                  <span>{settings.volumes[kind] === 0 ? '0% · 음소거' : `${Math.round(settings.volumes[kind] * 100)}%`}</span>
+                  <input type="range" aria-label={`${SOUND_NAMES[kind]} 알림 음량`} min="0" max="100" step="5"
+                    value={Math.round(settings.volumes[kind] * 100)} onChange={e => {
+                      const volume = e.currentTarget.valueAsNumber / 100;
+                      setSettings(s => ({ ...s, volumes: { ...s.volumes, [kind]: volume } }));
+                    }} />
+                </label>
+                <button aria-label={`${SOUND_NAMES[kind]} 알림음 테스트`} disabled={settings.volumes[kind] === 0} onClick={() => {
+                  audio.current.stop(kind);
+                  void audio.current.test(kind, settings.sounds[kind])
+                    .catch(error => setMessage(error instanceof Error ? error.message : '오디오를 재생하지 못했습니다. 브라우저 음소거 설정을 확인해 주세요.'));
+                }}>♫ 알림음 테스트</button>
+              </div>
             </section>)}
           </section>
         </div>
