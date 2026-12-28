@@ -1,4 +1,12 @@
 import { useRef } from 'react';
+import type { AlertKind } from '../audio/sounds';
+import { alertCategories } from './alertCategories';
+
+const instructions: Record<AlertKind, { name: string; text: string }> = {
+  yanus: { name: '솔 야누스', text: '화면 오른쪽 위에서 자동으로 찾습니다. 남은 시간이 설정값 이하가 되면 한 번 알립니다.' },
+  rune: { name: '미니맵 룬', text: '미니맵 탭을 선택하고 미리보기에서 지도 전체를 드래그하세요. 룬 알림이 끝나면 5분간 탐색을 멈춥니다.' },
+  buff: { name: '버프 종료', text: '버프 탭에서 노란 숫자가 가운데 오도록 아이콘 하나를 드래그하세요. 기준 이상의 숫자를 감지한 뒤 설정한 시간 동안 숫자가 보이지 않으면 알립니다.' },
+};
 
 export function UsageGuide() {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -20,15 +28,16 @@ export function UsageGuide() {
           <button type="button" className="guide-close" aria-label="이용방법 닫기" onClick={() => dialog.current?.close()}>×</button>
         </div>
         <p><strong>화면 공유 시작</strong>을 눌러 게임 창이나 모니터를 선택하세요.</p>
-        <p><strong>감지 및 알림</strong>에서 원하는 항목을 켜고 알림음과 음량을 설정하세요.</p>
-        <dl>
-          <dt className="yanus">솔 야누스</dt>
-          <dd>화면 오른쪽 위에서 자동으로 찾습니다. 남은 시간이 설정값 이하가 되면 한 번 알립니다.</dd>
-          <dt className="rune">미니맵</dt>
-          <dd>미니맵 탭을 선택하고 미리보기에서 지도 전체를 드래그하세요. 룬 알림이 끝나면 5분간 탐색을 멈춥니다.</dd>
-          <dt className="buff">버프</dt>
-          <dd>버프 탭에서 노란 숫자가 가운데 오도록 아이콘 하나를 드래그하세요. 기준 이상의 숫자를 감지한 뒤 설정한 시간 동안 숫자가 보이지 않으면 알립니다.</dd>
-        </dl>
+        <p><strong>감지 및 알림</strong>에서 원하는 항목을 켜고 <strong>알림음 및 음량</strong>을 설정하세요.</p>
+        {alertCategories.map(({ id, title, kinds }) => <section key={id}>
+          <h3 className="category-title">{title}</h3>
+          <dl>
+            {kinds.map(kind => <div key={kind}>
+              <dt className={kind}>{instructions[kind].name}</dt>
+              <dd>{instructions[kind].text}</dd>
+            </div>)}
+          </dl>
+        </section>)}
         <p><strong>미리보기</strong>에서 휠로 확대·축소하고 <strong>Shift + 드래그</strong>로 이동하세요.</p>
         <p><strong>이미지로 테스트</strong>하면 알림 없이 감지 결과만 표시됩니다.</p>
       </div>

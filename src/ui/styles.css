@@ -48,7 +48,9 @@ h2 span { font-size: 16px; font-weight: 600; color: #e5e8f0; }
 aside { display: flex; flex-direction: column; gap: 16px; }
 .save { font-size: 10px; color: #93bba6; }
 .unsaved { font-size: 10px; color: #f5a594; }
-.tabs { display: flex; gap: 6px; margin-top: 17px; background: #0e1520; padding: 4px; border-radius: 8px; }
+.region-categories { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 17px; }
+.region-categories h3 { margin: 0 0 7px; font-size: 11px; font-weight: 500; color: #aebace; text-align: center; }
+.tabs { display: flex; gap: 6px; background: #0e1520; padding: 4px; border-radius: 8px; }
 .tabs button { flex: 1; background: transparent; border-color: transparent; font-size: 12px; padding-inline: 4px; white-space: nowrap; }
 .tabs .selected.yanus { background: #493b2b; color: #f2c888; }
 .tabs .selected.rune { background: #3c304f; color: #d6b9ff; }
@@ -61,7 +63,10 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .coordinates input { width: 100%; margin-top: 5px; padding: 8px; border: 1px solid #354052; border-radius: 5px; background: #101722; color: #dbe2ec; font-size: 12px; }
 .subtle { font-size: 11px; padding: 7px 10px; margin-right: 5px; margin-top: 5px; background: transparent; }
 
-.detector { display: flex; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid #2b3442; gap: 8px; }
+.category-title { display: flex; align-items: center; gap: 12px; margin: 20px 0 0; color: #e4b87d; font-size: 13px; font-weight: 600; }
+.category-title::after { content: ""; flex: 1; height: 1px; background: #354052; }
+.alert-category + .alert-category { margin-top: 24px; }
+.detector { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #2b3442; gap: 8px; }
 .detector strong { font-size: 13px; font-weight: 500; }
 .detector p { font-size: 12px; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
 .detector input { accent-color: #d7ad72; width: 30px; height: 18px; cursor: pointer; }
@@ -94,7 +99,9 @@ html:has(.guide[open]) { overflow: hidden; }
 .guide-close { padding: 0; width: 34px; height: 34px; font-size: 24px; line-height: 1; background: transparent; border: none; }
 .guide p { color: inherit; font-size: inherit; margin: 6px 0 0; }
 .guide strong { color: #edf1f7; }
-.guide dl { display: grid; grid-template-columns: max-content 1fr; gap: 14px 20px; margin: 20px 0; padding: 20px 0; border-block: 1px solid #2d3848; }
+.guide dl { margin: 12px 0 0; }
+.guide dl > div { display: grid; grid-template-columns: 5em 1fr; gap: 10px; margin-top: 12px; }
+.guide section:last-of-type { border-bottom: 1px solid #2d3848; margin-bottom: 16px; padding-bottom: 16px; }
 .guide dt { font-weight: 700; }
 .guide dt.yanus { color: #f2c888; }
 .guide dt.rune { color: #d6b9ff; }
@@ -110,7 +117,13 @@ html:has(.guide[open]) { overflow: hidden; }
 .zoom-controls button { min-width: 28px; height: 28px; border-radius: 6px; padding: 0 6px; font-size: 15px; }
 .zoom-controls button:last-child { font-size: 11px; padding-inline: 10px; margin-left: 4px; }
 .preview-media { position: absolute; inset: 0; transform-origin: top left; pointer-events: none; }
-.sound-choice { margin-top: 16px; padding-top: 16px; border-top: 1px solid #2b3442; }
+.sound-settings { margin-top: 16px; }
+.sound-settings summary { display: flex; align-items: center; justify-content: space-between; list-style: none; background: #202938; padding: 10px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; }
+.sound-settings summary:hover { background: #303d50; }
+.sound-settings summary::after { content: ""; width: 6px; height: 6px; border: solid #afbbcd; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.sound-settings[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.sound-choice { margin-top: 16px; }
+.sound-choice + .sound-choice { padding-top: 16px; border-top: 1px solid #2b3442; }
 .sound-choice label:not(.volume) { display: grid; gap: 8px; }
 .sound-choice .volume { margin: 7px 0 12px; gap: 8px; }
 .sound-choice .volume span { color: #96e4cc; font-variant-numeric: tabular-nums; }
@@ -144,8 +157,7 @@ html:has(.guide[open]) { overflow: hidden; }
   .logo { width: 34px; height: 34px; font-size: 21px; border-radius: 10px; }
   .guide-button { padding: 9px 10px; }
   .guide-content { padding: 18px; }
-  .guide dl { grid-template-columns: 1fr; gap: 4px; margin: 16px 0; padding: 16px 0; }
-  .guide dd + dt { margin-top: 8px; }
+  .guide dl > div { grid-template-columns: 1fr; gap: 4px; }
   main { padding: 16px; }
   .panel { padding: 16px; }
   aside { display: flex; align-items: stretch; }
